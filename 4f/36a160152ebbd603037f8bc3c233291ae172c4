@@ -1,0 +1,21 @@
+packages/easypoints-hydrogen/src/shared/gid.test.ts
+  s_215cc342960208::t_f484a8a671e9e3 1-13
+packages/easypoints-hydrogen/src/shared/gid.ts
+  s_215cc342960208::t_f5079992d34cf3 3-5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4f36a160152ebbd603037f8bc3c233291ae172c4",
+  "prompts": {},
+  "sessions": {
+    "s_215cc342960208": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "693423d5-dd71-41d8-b8c6-13e6d4dc4a91",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "NexPB <1289189+NexPB@users.noreply.github.com>"
+    }
+  }
+}
