@@ -7,6 +7,41 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+Hydrogen 2026.10 only. Hydrogen 2026.4 and earlier stay on 0.1.x.
+
+### Changed
+
+- **`createEasyPoints({token, storefrontClient, customerAccount})`** replaces
+  `createEasyPointsClient(...).init(...)`. It is created per request and returns `handlers` for
+  `handleShopifyRoutes`, plus `productPoints(args)`, `getCustomerLoyalty()`, `getShopLoyalty()`
+  and `api`. `getCustomerLoyalty` queries the Customer Account API at most once per request.
+- **`POST /api/cart/points`** is a Hydrogen handler group (`easyPoints.handlers`) in place of the
+  `createCartPointsAction` React Router action. A redemption without a customer answers `401`
+  `{error: {code: "customer_not_authenticated", message}}`, an unknown action `400`, other methods
+  `405`. A logged-in customer without loyalty data gets `no_points_balance`, and a failed customer
+  query `loyalty_unavailable`.
+- `lineFilter` moves from `createCartPointsAction` to `createEasyPoints({cartPoints: {lineFilter}})`.
+- Customer loyalty reads use the 2026.10 Customer Account client and customer session
+  (`customerAccount: {client, session, sessionManager, requestContext}`).
+- Storefront API caching is opt-in through `createEasyPoints({cache})`.
+- `useCartPoints` and `useCartRedemption` post with `fetch`. `isPending` replaces `isOptimistic`.
+- A redemption keeps the cart's other attributes.
+- `RedeemPointsResponse` is `{success: true, points} | {success: false, error}`. A failed
+  redemption no longer echoes the requested `points`, and always has an `error`.
+
+### Added
+
+- `useCartRedemption({onCartChange})` and `CartRedemption`'s `onCartChange`, called after a redeem
+  or undo changed the cart, to refresh the cart store.
+
+### Removed
+
+- The `react-router` peer dependency.
+- `createEasyPointsClient`, `createCartPointsAction`, the free `productPoints`,
+  `queryCustomerLoyalty` and `fetchShopLoyalty` functions, `ContextError` and
+  `CustomerNotAuthenticatedError`.
+- `FETCHER_REDEMPTION_KEY` and the `route` option on `EasyPointsProvider` and the hooks.
+
 ## [0.1.0-rc.1]
 
 Initial release candidate: the easyPoints loyalty integration extracted into a standalone,

@@ -8,8 +8,9 @@ client that integrates the easyPoints loyalty program into Shopify Hydrogen stor
 - Auth is **Bearer token** (`env.EASY_POINTS_API_TOKEN`), NOT Basic Auth.
 - Base `env.EASY_POINTS_API_ENDPOINT` (default `https://loyalty.slrs.io/api`),
   header `x-api-version: 2.0.0`.
-- Server client is a factory mounted as `context.loyalty`. Customer loyalty comes
-  from Shopify metafields via GraphQL; REST handles coupons + points calc.
+- `createEasyPoints()` is created per request and returns a Hydrogen handler group
+  (`POST /api/cart/points`) plus loyalty reads. Customer loyalty comes from Shopify
+  metafields via GraphQL; REST handles coupons + points calc.
 - Components are HEADLESS/unstyled.
 - **Valibot** validates external JSON at the trust boundary AND is the source of truth
   for its types.
@@ -38,8 +39,9 @@ vite-plugin-dts, vitest, or any `@teamlunaris/*` shared config.
   `Points` (value), `Redemption` (context), `Coupon` (struct), `RedemptionError` (responses).
   Import them as namespaces (`import * as Redemption from ...`). Server code reads from Shopify,
   calls them, and writes the result; a Hydrogen upgrade changes only that server code.
-- `examples/storefront` is a minimal Hydrogen consumer for local dev.
+- `examples/storefront` is Shopify's Hydrogen 2026.10.4 React Router template (React Router 8)
+  wired to the workspace package. Keep its diff from the template small.
 
 ## Targets
 
-Hydrogen 2026.x, React Router 7.12+, React 19. Node >=22.13 (pnpm 11.7 floor).
+Hydrogen 2026.10, React 18.3 or 19, no router. Node >=22.13 (pnpm 11.7 floor).
