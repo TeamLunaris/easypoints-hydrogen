@@ -1,133 +1,116 @@
-import {useLoaderData, Link} from 'react-router';
-import type {Route} from './+types/collections._index';
-import {getPaginationVariables, Image} from '@shopify/hydrogen';
-import type {CollectionFragment} from 'storefrontapi.generated';
-import {PaginatedResourceSection} from '~/components/PaginatedResourceSection';
+import { withStorefrontRateLimit } from "@shopify/hydrogen";
+import { Link } from "react-router";
 
-export async function loader(args: Route.LoaderArgs) {
-  // Start fetching non-critical data without blocking time to first byte
-  const deferredData = loadDeferredData(args);
+import { CollectionCard } from "~/components/CollectionCard";
+import { loadCollectionsPage } from "~/lib/collections";
+import { storefrontClientContext } from "~/lib/storefront";
+import { formatPageTitle, getShopNameFromRootMatch } from "~/lib/storefront-shop";
 
-  // Await the critical data required to render initial state of the page
-  const criticalData = await loadCriticalData(args);
+import type { Route } from "./+types/collections._index";
 
-  return {...deferredData, ...criticalData};
+export function meta({ matches }: Route.MetaArgs) {
+  const shopName = getShopNameFromRootMatch(matches[0]);
+  return [
+    { title: formatPageTitle("Collections", shopName) },
+    {
+      name: "description",
+      content: `Browse all ${shopName} collections.`,
+    },
+  ];
 }
 
-/**
- * Load data necessary for rendering content above the fold. This is the critical data
- * needed to render the page. If it's unavailable, the whole page should 400 or 500 error.
- */
-async function loadCriticalData({context, request}: Route.LoaderArgs) {
-  const paginationVariables = getPaginationVariables(request, {
-    pageBy: 4,
-  });
+export const loader = withStorefrontRateLimit(async ({ context, url }: Route.LoaderArgs) => {
+  const storefrontClient = context.get(storefrontClientContext);
+  return loadCollectionsPage({ storefrontClient, url });
+});
 
-  const [{collections}] = await Promise.all([
-    context.storefront.query(COLLECTIONS_QUERY, {
-      variables: paginationVariables,
-    }),
-    // Add other queries here, so that they are loaded in parallel
-  ]);
+type CollectionNode = Route.ComponentProps["loaderData"]["collections"]["nodes"][number];
 
-  return {collections};
+function BreadcrumbJsonLd({ origin }: { origin: string }) {
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      {
+        "@type": "ListItem",
+        position: 1,
+        name: "Home",
+        item: `${origin}/`,
+      },
+      {
+        "@type": "ListItem",
+        position: 2,
+        name: "Collections",
+        item: `${origin}/collections`,
+      },
+    ],
+  };
+
+  return <script type="application/ld+json">{JSON.stringify(jsonLd)}</script>;
 }
 
-/**
- * Load data for rendering content below the fold. This data is deferred and will be
- * fetched after the initial page load. If it's unavailable, the page should still 200.
- * Make sure to not throw any errors here, as it will cause the page to 500.
- */
-function loadDeferredData({context}: Route.LoaderArgs) {
-  return {};
-}
-
-export default function Collections() {
-  const {collections} = useLoaderData<typeof loader>();
-
+function Breadcrumb() {
   return (
-    <div className="collections">
-      <h1>Collections</h1>
-      <PaginatedResourceSection<CollectionFragment>
-        connection={collections}
-        resourcesClassName="collections-grid"
-      >
-        {({node: collection, index}) => (
-          <CollectionItem
-            key={collection.id}
-            collection={collection}
-            index={index}
-          />
-        )}
-      </PaginatedResourceSection>
-    </div>
+    <nav aria-label="Breadcrumb" className="mb-6">
+      <ol className="text-on-surface-secondary flex items-center gap-1.5 text-sm">
+        <li>
+          <Link
+            to="/"
+            className="hover:text-on-surface rounded-sm py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current motion-safe:transition-colors"
+          >
+            Home
+          </Link>
+        </li>
+        <li aria-hidden="true" className="text-on-surface-secondary">
+          /
+        </li>
+        <li>
+          <span aria-current="page" className="text-on-surface font-medium">
+            Collections
+          </span>
+        </li>
+      </ol>
+    </nav>
   );
 }
 
-function CollectionItem({
-  collection,
-  index,
-}: {
-  collection: CollectionFragment;
-  index: number;
-}) {
+function CollectionsGrid({ collections }: { collections: readonly CollectionNode[] }) {
+  if (collections.length === 0) {
+    return (
+      <div className="border-border bg-surface-secondary rounded-card border p-8 text-center">
+        <h2 className="type-heading-md text-on-surface">No collections found</h2>
+        <p className="text-on-surface-secondary mt-2 text-sm">No collections available.</p>
+      </div>
+    );
+  }
+
   return (
-    <Link
-      className="collection-item"
-      key={collection.id}
-      to={`/collections/${collection.handle}`}
-      prefetch="intent"
-    >
-      {collection?.image && (
-        <Image
-          alt={collection.image.altText || collection.title}
-          aspectRatio="1/1"
-          data={collection.image}
-          loading={index < 3 ? 'eager' : undefined}
-          sizes="(min-width: 45em) 400px, 100vw"
-        />
-      )}
-      <h5>{collection.title}</h5>
-    </Link>
+    <>
+      <h2 className="sr-only">Browse collections</h2>
+      <div>
+        <ul role="list" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {collections.map((collection, index) => (
+            <li key={collection.handle}>
+              <CollectionCard collection={collection} priority={index === 0} />
+            </li>
+          ))}
+        </ul>
+      </div>
+    </>
   );
 }
 
-const COLLECTIONS_QUERY = `#graphql
-  fragment Collection on Collection {
-    id
-    title
-    handle
-    image {
-      id
-      url
-      altText
-      width
-      height
-    }
-  }
-  query StoreCollections(
-    $country: CountryCode
-    $endCursor: String
-    $first: Int
-    $language: LanguageCode
-    $last: Int
-    $startCursor: String
-  ) @inContext(country: $country, language: $language) {
-    collections(
-      first: $first,
-      last: $last,
-      before: $startCursor,
-      after: $endCursor
-    ) {
-      nodes {
-        ...Collection
-      }
-      pageInfo {
-        hasNextPage
-        hasPreviousPage
-        startCursor
-        endCursor
-      }
-    }
-  }
-` as const;
+export default function CollectionsRoute({ loaderData }: Route.ComponentProps) {
+  return (
+    <main className="flex-1" id="main-content" tabIndex={-1}>
+      <div className="max-w-page px-margin mx-auto w-full py-8 md:py-12">
+        <BreadcrumbJsonLd origin={loaderData.origin} />
+        <Breadcrumb />
+        <div className="mb-8">
+          <h1 className="type-display text-on-surface">Collections</h1>
+        </div>
+        <CollectionsGrid collections={loaderData.collections.nodes} />
+      </div>
+    </main>
+  );
+}
