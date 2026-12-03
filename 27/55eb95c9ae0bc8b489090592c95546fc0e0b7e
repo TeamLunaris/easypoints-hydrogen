@@ -1,0 +1,36 @@
+packages/easypoints-hydrogen/src/shared/points.ts
+  s_215cc342960208::t_362b1d52b6f7aa 1-54
+  s_215cc342960208::t_9e9fd57a4e2b6c 55-58
+packages/easypoints-hydrogen/src/shared/gid.ts
+  s_215cc342960208::t_fcfc9b29f8f807 1-4
+packages/easypoints-hydrogen/src/shared/redemption.ts
+  s_215cc342960208::t_0c80bf3cc18ba9 1-102
+packages/easypoints-hydrogen/src/shared/redemption.test.ts
+  s_215cc342960208::t_232798c826b232 1-93
+  s_215cc342960208::t_b4e5b568da3746 94-100
+packages/easypoints-hydrogen/src/shared/points.test.ts
+  s_215cc342960208::t_dadbb1be8f0acf 1-55
+  s_215cc342960208::t_b748a17e921f85 56-62
+CLAUDE.md
+  s_215cc342960208::t_c839ef99c1f587 37-39
+packages/easypoints-hydrogen/src/server/product.ts
+  s_215cc342960208::t_9554014c725698 4,11,56-62,167-168
+packages/easypoints-hydrogen/src/server/routes/cartPoints.ts
+  s_215cc342960208::t_112074624df496 6-17,129-130,133-134,141,143,148,151-152,154-155,157-164,166,175-176,179
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2755eb95c9ae0bc8b489090592c95546fc0e0b7e",
+  "prompts": {},
+  "sessions": {
+    "s_215cc342960208": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "693423d5-dd71-41d8-b8c6-13e6d4dc4a91",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "NexPB <1289189+NexPB@users.noreply.github.com>"
+    }
+  }
+}
