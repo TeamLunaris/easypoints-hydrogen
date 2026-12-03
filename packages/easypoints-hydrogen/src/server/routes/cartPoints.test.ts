@@ -1,258 +1,209 @@
 import { describe, expect, test, vi } from "vite-plus/test";
 
-import { createCartPointsAction } from "./cartPoints";
+import { createCartPointsHandler } from "./cartPoints";
 import { EasyPointsClientError } from "../errors";
 import { CART_POINTS_ACTIONS as ACTIONS } from "../../shared/cartPoints";
 
-import { makeCart, makeLine, makeLoyaltyClient } from "../../test-support/context";
+import { makeHandlerContext, makeLine } from "../../test-support/context";
 import { shopValue } from "../../test-support/fixtures/shop";
 
 import type { CartLine } from "./cartPoints";
-import type { CreateCouponParams, CustomerLoyaltyMetafield, ShopLoyaltyValue } from "../../types";
 
-interface ContextFixture {
-  lines?: CartLine[];
-  customerLoyalty?: CustomerLoyaltyMetafield | null;
-  /** Configures the `api.createCoupon` reply; defaults to a success carrying `DISCOUNT10`. */
-  createCoupon?: (params: CreateCouponParams) => Promise<unknown>;
-  /** Variant price (GraphQL string amount) the storefront fixture reports, for the calculate path. */
-  priceAmount?: string;
-  /** Shop loyalty value the storefront fixture reports; `null` makes `productPoints` resolve `null`. */
-  shopLoyalty?: ShopLoyaltyValue | null;
-  /** Discount codes already on the cart (exercises the merge paths). */
-  discountCodes?: { code: string; applicable?: boolean }[];
-  /** Cart attributes already on the cart (e.g. a tracked loyalty code). */
-  attributes?: { key: string; value?: string | null }[];
-}
+type Fixture = NonNullable<Parameters<typeof makeHandlerContext>[1]>;
 
 /**
- * Builds the `{ cart, loyalty }` action context plus the spies tests assert on. The storefront
- * answers the shop + product loyalty queries (so the `CALCULATE_POINTS` path runs `productPoints`),
- * and `api.createCoupon` / `cart.updateDiscountCodes` are `vi.fn` spies.
+ * Runs the handler for one request and returns its result plus the spies. The storefront prices
+ * every product at 10.00 with a 5% shop rate unless the fixture says otherwise.
  */
-function makeContext({
-  lines = [makeLine()],
-  customerLoyalty = { customerId: "gid://shopify/Customer/1" } as CustomerLoyaltyMetafield,
-  createCoupon,
-  priceAmount = "10.00",
-  shopLoyalty = shopValue(5),
-  discountCodes,
-  attributes,
-}: ContextFixture = {}) {
-  const { loyalty, createCoupon: createCouponSpy } = makeLoyaltyClient({
-    customerLoyalty,
-    createCoupon,
-    priceAmount,
-    shopLoyalty,
-  });
-  const { cart, updateDiscountCodes, updateAttributes } = makeCart(lines, {
-    discountCodes,
-    attributes,
-  });
+async function run(
+  fields: Record<string, string>,
+  fixture: Fixture = {},
+  options: { lineFilter?: (line: CartLine) => boolean } = {},
+) {
+  const setup = makeHandlerContext(fields, { shopLoyalty: shopValue(5), ...fixture });
+  const handler = createCartPointsHandler(setup.services, options);
+  const result = await handler(setup.context);
 
-  return {
-    context: { cart, loyalty },
-    cart,
-    updateDiscountCodes,
-    updateAttributes,
-    createCoupon: createCouponSpy,
-  };
+  return { ...setup, result };
 }
 
-/** Builds a POST request whose form body carries the given fields (e.g. `action`, `points`). */
-function makeRequest(fields: Record<string, string>): Request {
-  const formData = new FormData();
-  for (const [key, value] of Object.entries(fields)) {
-    formData.append(key, value);
-  }
-  return new Request("https://shop.example/api/cart/points", { method: "POST", body: formData });
+/** The data of a JSON result; fails the test for any other result type. */
+function jsonData(result: Awaited<ReturnType<typeof run>>["result"]) {
+  expect(result.type).toBe("json");
+  return result.type === "json" ? result.data : undefined;
 }
 
-describe("dispatcher", () => {
-  test("throws when the action field is missing", async () => {
-    const action = createCartPointsAction();
-    const { context } = makeContext();
+const invalidAction = {
+  type: "error",
+  error: {
+    code: "invalid_action",
+    message: "Expected the action field to be one of: CalculatePoints, RedeemPoints, UndoRedeem.",
+  },
+};
 
-    await expect(action({ context, request: makeRequest({}) })).rejects.toThrow(
-      /Points action is missing/,
+describe("handler", () => {
+  test("serves POST /api/cart/points", () => {
+    const { services } = makeHandlerContext({});
+    const handler = createCartPointsHandler(services);
+
+    expect([handler.pathname, handler.method]).toEqual(["/api/cart/points", "POST"]);
+  });
+
+  test("answers 400 when the action field is missing", async () => {
+    expect((await run({})).result).toEqual(invalidAction);
+  });
+
+  test("answers 400 on an unrecognized action", async () => {
+    expect((await run({ action: "Nope" })).result).toEqual(invalidAction);
+  });
+});
+
+describe("UNDO_REDEEM", () => {
+  test("removes only the tracked loyalty code and resolves null", async () => {
+    const { result, discountCodesUpdate, attributesUpdate } = await run(
+      { action: ACTIONS.UNDO_REDEEM },
+      {
+        cart: {
+          discountCodes: [{ code: "DISCOUNT10" }, { code: "PROMO20" }],
+          attributes: [{ key: "_loyaltyDiscountCode", value: "DISCOUNT10" }],
+        },
+      },
     );
+
+    expect(jsonData(result)).toBe(null);
+    expect(discountCodesUpdate).toHaveBeenCalledWith(["PROMO20"]);
+    expect(attributesUpdate).toHaveBeenCalledWith([{ key: "_loyaltyDiscountCode", value: "" }]);
   });
 
-  test("throws on an unrecognized action", async () => {
-    const action = createCartPointsAction();
-    const { context } = makeContext();
-
-    await expect(action({ context, request: makeRequest({ action: "Nope" }) })).rejects.toThrow(
-      /Invalid points action/,
+  test("with no tracked code leaves existing codes untouched", async () => {
+    const { discountCodesUpdate } = await run(
+      { action: ACTIONS.UNDO_REDEEM },
+      { cart: { discountCodes: [{ code: "PROMO20" }] } },
     );
+
+    expect(discountCodesUpdate).toHaveBeenCalledWith(["PROMO20"]);
   });
 
-  test("UNDO_REDEEM removes only the tracked loyalty code and resolves null", async () => {
-    const action = createCartPointsAction();
-    const { context, updateDiscountCodes, updateAttributes } = makeContext({
-      discountCodes: [{ code: "DISCOUNT10" }, { code: "PROMO20" }],
-      attributes: [{ key: "_loyaltyDiscountCode", value: "DISCOUNT10" }],
-    });
+  test("without a cart resolves null and changes nothing", async () => {
+    const { result, discountCodesUpdate } = await run(
+      { action: ACTIONS.UNDO_REDEEM },
+      { cart: null },
+    );
 
-    const result = await action({
-      context,
-      request: makeRequest({ action: ACTIONS.UNDO_REDEEM }),
-    });
-
-    expect(result).toBe(null);
-    // Loyalty code dropped, the customer's other discount preserved.
-    expect(updateDiscountCodes).toHaveBeenCalledWith(["PROMO20"]);
-    expect(updateAttributes).toHaveBeenCalledWith([{ key: "_loyaltyDiscountCode", value: "" }]);
-  });
-
-  test("UNDO_REDEEM with no tracked code leaves existing codes untouched", async () => {
-    const action = createCartPointsAction();
-    const { context, updateDiscountCodes } = makeContext({
-      discountCodes: [{ code: "PROMO20" }],
-    });
-
-    await action({ context, request: makeRequest({ action: ACTIONS.UNDO_REDEEM }) });
-
-    expect(updateDiscountCodes).toHaveBeenCalledWith(["PROMO20"]);
+    expect(jsonData(result)).toBe(null);
+    expect(discountCodesUpdate).not.toHaveBeenCalled();
   });
 });
 
 describe("CALCULATE_POINTS", () => {
-  const calc = (
-    action: ReturnType<typeof createCartPointsAction>,
-    context: ReturnType<typeof makeContext>["context"],
-  ) => action({ context, request: makeRequest({ action: ACTIONS.CALCULATE_POINTS }) });
+  const calc = { action: ACTIONS.CALCULATE_POINTS };
 
   test("maps each eligible line to its points (price 10.00 @ 5% -> 50)", async () => {
-    const action = createCartPointsAction();
-    const { context } = makeContext({
-      lines: [makeLine({ id: "line-1" }), makeLine({ id: "line-2" })],
+    const { result } = await run(calc, {
+      cart: { lines: [makeLine({ id: "line-1" }), makeLine({ id: "line-2" })] },
     });
 
-    expect(await calc(action, context)).toEqual({
-      pointsMap: { "line-1": 50, "line-2": 50 },
-    });
+    expect(jsonData(result)).toEqual({ pointsMap: { "line-1": 50, "line-2": 50 } });
   });
 
   test("lineFilter excludes lines from the points map", async () => {
-    const action = createCartPointsAction({ lineFilter: (line) => line.id !== "skip" });
-    const { context } = makeContext({
-      lines: [makeLine({ id: "keep" }), makeLine({ id: "skip" })],
-    });
+    const { result } = await run(
+      calc,
+      { cart: { lines: [makeLine({ id: "keep" }), makeLine({ id: "skip" })] } },
+      { lineFilter: (line) => line.id !== "skip" },
+    );
 
-    expect(await calc(action, context)).toEqual({ pointsMap: { keep: 50 } });
+    expect(jsonData(result)).toEqual({ pointsMap: { keep: 50 } });
   });
 
   test("resolves an empty points map when there is no cart", async () => {
-    const action = createCartPointsAction();
-    const { context } = makeContext();
-    context.cart.get = async () => null;
+    const { result } = await run(calc, { cart: null });
 
-    expect(await calc(action, context)).toEqual({ pointsMap: {} });
+    expect(jsonData(result)).toEqual({ pointsMap: {} });
   });
 
   test("maps a line to null when its points are uncomputable", async () => {
     // No shop loyalty -> productPoints resolves null -> pointsMap entry is null (not omitted).
-    const action = createCartPointsAction();
-    const { context } = makeContext({ shopLoyalty: null });
+    const { result } = await run(calc, { shopLoyalty: null });
 
-    expect(await calc(action, context)).toEqual({
-      pointsMap: { "gid://shopify/CartLine/1": null },
-    });
+    expect(jsonData(result)).toEqual({ pointsMap: { "gid://shopify/CartLine/1": null } });
   });
 });
 
 describe("REDEEM_POINTS", () => {
-  const redeem = (
-    action: ReturnType<typeof createCartPointsAction>,
-    context: ReturnType<typeof makeContext>["context"],
-    points: string,
-  ) => action({ context, request: makeRequest({ action: ACTIONS.REDEEM_POINTS, points }) });
+  const redeem = (points: string) => ({ action: ACTIONS.REDEEM_POINTS, points });
 
   test("creates a coupon and applies its code on success", async () => {
-    const action = createCartPointsAction();
-    const { context, updateDiscountCodes, createCoupon } = makeContext();
+    const { result, discountCodesUpdate, createCoupon } = await run(redeem("100"));
 
-    const result = await redeem(action, context, "100");
-
-    expect(result).toEqual({ success: true, points: 100 });
-    // The customer GID is parsed to the numeric id the coupon API expects (it 422s on GIDs).
+    expect(jsonData(result)).toEqual({ success: true, points: 100 });
+    // The coupon API 422s on GIDs, so the customer and product IDs go as numeric IDs.
     expect(createCoupon).toHaveBeenCalledWith({
       customerId: "1",
       pointValue: 100,
       productIds: ["1"],
     });
-    expect(updateDiscountCodes).toHaveBeenCalledWith(["DISCOUNT10"]);
+    expect(discountCodesUpdate).toHaveBeenCalledWith(["DISCOUNT10"]);
   });
 
   test("records the applied code in the loyalty cart attribute", async () => {
-    const action = createCartPointsAction();
-    const { context, updateAttributes } = makeContext();
+    const { attributesUpdate } = await run(redeem("100"));
 
-    await redeem(action, context, "100");
+    expect(attributesUpdate).toHaveBeenCalledWith([
+      { key: "_loyaltyDiscountCode", value: "DISCOUNT10" },
+    ]);
+  });
 
-    expect(updateAttributes).toHaveBeenCalledWith([
+  test("keeps the cart's other attributes", async () => {
+    const { attributesUpdate } = await run(redeem("100"), {
+      cart: {
+        attributes: [
+          { key: "gift_note", value: "Happy birthday" },
+          { key: "_loyaltyDiscountCode", value: "OLDLOYALTY" },
+        ],
+      },
+    });
+
+    expect(attributesUpdate).toHaveBeenCalledWith([
+      { key: "gift_note", value: "Happy birthday" },
       { key: "_loyaltyDiscountCode", value: "DISCOUNT10" },
     ]);
   });
 
   test("merges the loyalty code with existing non-loyalty codes", async () => {
-    const action = createCartPointsAction();
-    const { context, updateDiscountCodes } = makeContext({
-      discountCodes: [{ code: "PROMO20" }],
+    const { discountCodesUpdate } = await run(redeem("100"), {
+      cart: { discountCodes: [{ code: "PROMO20" }] },
     });
 
-    await redeem(action, context, "100");
-
-    // The customer's PROMO20 survives; the loyalty code is appended.
-    expect(updateDiscountCodes).toHaveBeenCalledWith(["PROMO20", "DISCOUNT10"]);
+    expect(discountCodesUpdate).toHaveBeenCalledWith(["PROMO20", "DISCOUNT10"]);
   });
 
   test("replaces a prior loyalty code instead of stacking it", async () => {
-    const action = createCartPointsAction();
-    const { context, updateDiscountCodes } = makeContext({
-      discountCodes: [{ code: "OLDLOYALTY" }, { code: "PROMO20" }],
-      attributes: [{ key: "_loyaltyDiscountCode", value: "OLDLOYALTY" }],
+    const { discountCodesUpdate } = await run(redeem("100"), {
+      cart: {
+        discountCodes: [{ code: "OLDLOYALTY" }, { code: "PROMO20" }],
+        attributes: [{ key: "_loyaltyDiscountCode", value: "OLDLOYALTY" }],
+      },
     });
 
-    await redeem(action, context, "100");
-
-    // OLDLOYALTY (the tracked prior code) is dropped, PROMO20 kept, new code appended.
-    expect(updateDiscountCodes).toHaveBeenCalledWith(["PROMO20", "DISCOUNT10"]);
+    expect(discountCodesUpdate).toHaveBeenCalledWith(["PROMO20", "DISCOUNT10"]);
   });
 
   test("dedupes product ids and honors lineFilter when building the coupon", async () => {
-    const action = createCartPointsAction({
-      lineFilter: (line) => line.merchandise.product.id !== "gid://shopify/Product/3",
-    });
-    const { context, createCoupon } = makeContext({
-      lines: [
-        makeLine({ id: "l1" }), // product 1
-        makeLine({
-          id: "l2",
-          merchandise: {
-            product: { id: "gid://shopify/Product/1", handle: "a" },
-            selectedOptions: [],
-          },
-        }), // product 1 again -> deduped
-        makeLine({
-          id: "l3",
-          merchandise: {
-            product: { id: "gid://shopify/Product/2", handle: "b" },
-            selectedOptions: [],
-          },
-        }), // product 2
-        makeLine({
-          id: "l4",
-          merchandise: {
-            product: { id: "gid://shopify/Product/3", handle: "c" },
-            selectedOptions: [],
-          },
-        }), // product 3 -> filtered out
-      ],
-    });
+    const line = (id: string, product: string) =>
+      makeLine({
+        id,
+        merchandise: {
+          product: { id: `gid://shopify/Product/${product}`, handle: product },
+          selectedOptions: [],
+        },
+      });
 
-    await redeem(action, context, "50");
+    const { createCoupon } = await run(
+      redeem("50"),
+      { cart: { lines: [line("l1", "1"), line("l2", "1"), line("l3", "2"), line("l4", "3")] } },
+      { lineFilter: (l) => l.merchandise.product.id !== "gid://shopify/Product/3" },
+    );
 
     expect(createCoupon).toHaveBeenCalledWith({
       customerId: "1",
@@ -261,82 +212,99 @@ describe("REDEEM_POINTS", () => {
     });
   });
 
-  test("throws when the customer is not authenticated", async () => {
-    const action = createCartPointsAction();
-    const { context } = makeContext({ customerLoyalty: null });
+  test("answers 401 when the customer is not authenticated", async () => {
+    const { result, createCoupon } = await run(redeem("100"), { customerLoyalty: null });
 
-    await expect(redeem(action, context, "100")).rejects.toThrow(/not authenticated/);
-  });
-
-  test("rejects non-integer points without calling the API", async () => {
-    const action = createCartPointsAction();
-    const { context, createCoupon, updateDiscountCodes } = makeContext();
-
-    expect(await redeem(action, context, "1.5")).toEqual({
-      success: false,
-      error: { code: "invalid_points", message: "Points must be a positive integer" },
+    expect(result).toEqual({
+      type: "error",
+      status: 401,
+      error: { code: "customer_not_authenticated", message: "Customer is not authenticated" },
     });
     expect(createCoupon).not.toHaveBeenCalled();
-    expect(updateDiscountCodes).not.toHaveBeenCalled();
+  });
+
+  test("answers no_points_balance for a customer without a loyalty metafield", async () => {
+    const { result, createCoupon } = await run(redeem("100"), {
+      customerLookup: { status: "customer", loyalty: null },
+    });
+
+    expect(jsonData(result)).toEqual({
+      success: false,
+      error: { code: "no_points_balance", message: "Customer has no points balance" },
+    });
+    expect(createCoupon).not.toHaveBeenCalled();
+  });
+
+  test("answers loyalty_unavailable when the customer query fails", async () => {
+    const { result, createCoupon } = await run(redeem("100"), {
+      customerLookup: { status: "unavailable" },
+    });
+
+    expect(jsonData(result)).toEqual({
+      success: false,
+      error: {
+        code: "loyalty_unavailable",
+        message: "The loyalty service is temporarily unavailable. Please try again later.",
+      },
+    });
+    expect(createCoupon).not.toHaveBeenCalled();
+  });
+
+  const invalidPointsError = {
+    code: "invalid_points",
+    message: "Points must be a positive integer",
+  };
+
+  test("rejects non-integer points without calling the API", async () => {
+    const { result, createCoupon, discountCodesUpdate } = await run(redeem("1.5"));
+
+    expect(jsonData(result)).toEqual({ success: false, error: invalidPointsError });
+    expect(createCoupon).not.toHaveBeenCalled();
+    expect(discountCodesUpdate).not.toHaveBeenCalled();
   });
 
   test("rejects a non-numeric points value (NaN) without calling the API", async () => {
-    const action = createCartPointsAction();
-    const { context, createCoupon } = makeContext();
+    const { result, createCoupon } = await run(redeem("abc"));
 
-    expect(await redeem(action, context, "abc")).toEqual({
-      success: false,
-      error: { code: "invalid_points", message: "Points must be a positive integer" },
-    });
+    expect(jsonData(result)).toEqual({ success: false, error: invalidPointsError });
     expect(createCoupon).not.toHaveBeenCalled();
   });
 
   test("rejects zero / negative points without calling the API", async () => {
-    const action = createCartPointsAction();
-    const { context, createCoupon } = makeContext();
+    const zero = await run(redeem("0"));
+    const negative = await run(redeem("-5"));
 
-    const invalidPointsError = {
-      code: "invalid_points",
-      message: "Points must be a positive integer",
-    };
-    expect(await redeem(action, context, "0")).toEqual({
+    expect(jsonData(zero.result)).toEqual({ success: false, error: invalidPointsError });
+    expect(jsonData(negative.result)).toEqual({
       success: false,
       error: invalidPointsError,
     });
-    expect(await redeem(action, context, "-5")).toEqual({
-      success: false,
-      error: invalidPointsError,
-    });
-    expect(createCoupon).not.toHaveBeenCalled();
+    expect(zero.createCoupon).not.toHaveBeenCalled();
+    expect(negative.createCoupon).not.toHaveBeenCalled();
   });
 
-  test("short-circuits with empty_cart when the cart is null, without calling the API", async () => {
-    const action = createCartPointsAction();
-    const { context, createCoupon, updateDiscountCodes } = makeContext();
-    context.cart.get = async () => null;
+  const emptyCart = {
+    success: false,
+    error: { code: "empty_cart", message: "Cart has no eligible lines to redeem against" },
+  };
 
-    expect(await redeem(action, context, "100")).toEqual({
-      success: false,
-      error: { code: "empty_cart", message: "Cart has no eligible lines to redeem against" },
-    });
+  test("short-circuits with empty_cart when there is no cart, without calling the API", async () => {
+    const { result, createCoupon, discountCodesUpdate } = await run(redeem("100"), { cart: null });
+
+    expect(jsonData(result)).toEqual(emptyCart);
     expect(createCoupon).not.toHaveBeenCalled();
-    expect(updateDiscountCodes).not.toHaveBeenCalled();
+    expect(discountCodesUpdate).not.toHaveBeenCalled();
   });
 
   test("short-circuits with empty_cart when every line is filtered out", async () => {
-    const action = createCartPointsAction({ lineFilter: () => false });
-    const { context, createCoupon } = makeContext();
+    const { result, createCoupon } = await run(redeem("100"), {}, { lineFilter: () => false });
 
-    expect(await redeem(action, context, "100")).toEqual({
-      success: false,
-      error: { code: "empty_cart", message: "Cart has no eligible lines to redeem against" },
-    });
+    expect(jsonData(result)).toEqual(emptyCart);
     expect(createCoupon).not.toHaveBeenCalled();
   });
 
   test("surfaces a redemption_failed error joining the API error messages", async () => {
-    const action = createCartPointsAction();
-    const { context, updateDiscountCodes } = makeContext({
+    const { result, discountCodesUpdate } = await run(redeem("100"), {
       createCoupon: async () => ({
         errors: ["too few points", "blocked"],
         status: 422,
@@ -344,52 +312,55 @@ describe("REDEEM_POINTS", () => {
       }),
     });
 
-    expect(await redeem(action, context, "100")).toEqual({
+    expect(jsonData(result)).toEqual({
       success: false,
       error: { code: "redemption_failed", message: "too few points, blocked" },
     });
-    expect(updateDiscountCodes).not.toHaveBeenCalled();
+    expect(discountCodesUpdate).not.toHaveBeenCalled();
   });
 
   test("falls back to the error title when the errors array is empty", async () => {
-    const action = createCartPointsAction();
-    const { context } = makeContext({
+    const { result } = await run(redeem("100"), {
       createCoupon: async () => ({ errors: [], status: 422, title: "Unprocessable Entity" }),
     });
 
-    expect(await redeem(action, context, "100")).toEqual({
+    expect(jsonData(result)).toEqual({
       success: false,
       error: { code: "redemption_failed", message: "Unprocessable Entity" },
     });
   });
 
+  const couponCreationFailed = {
+    success: false,
+    error: { code: "coupon_creation_failed", message: "Coupon could not be created" },
+  };
+
   test("surfaces coupon_creation_failed when the response has no code", async () => {
-    const action = createCartPointsAction();
-    const { context, updateDiscountCodes } = makeContext({
+    const { result, discountCodesUpdate } = await run(redeem("100"), {
       createCoupon: async () => ({ data: { code: "" } }),
     });
 
-    expect(await redeem(action, context, "100")).toEqual({
-      success: false,
-      error: { code: "coupon_creation_failed", message: "Coupon could not be created" },
-    });
-    expect(updateDiscountCodes).not.toHaveBeenCalled();
+    expect(jsonData(result)).toEqual(couponCreationFailed);
+    expect(discountCodesUpdate).not.toHaveBeenCalled();
   });
 
   test("surfaces coupon_creation_failed when the response carries neither errors nor data", async () => {
-    const action = createCartPointsAction();
-    const { context } = makeContext({ createCoupon: async () => ({}) });
+    const { result } = await run(redeem("100"), { createCoupon: async () => ({}) });
 
-    expect(await redeem(action, context, "100")).toEqual({
-      success: false,
-      error: { code: "coupon_creation_failed", message: "Coupon could not be created" },
-    });
+    expect(jsonData(result)).toEqual(couponCreationFailed);
   });
+
+  const loyaltyUnavailable = {
+    success: false,
+    error: {
+      code: "loyalty_unavailable",
+      message: "The loyalty service is temporarily unavailable. Please try again later.",
+    },
+  };
 
   test("surfaces loyalty_unavailable when the API 5xxes (client throws)", async () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    const action = createCartPointsAction();
-    const { context, updateDiscountCodes } = makeContext({
+    const { result, discountCodesUpdate } = await run(redeem("100"), {
       createCoupon: async () => {
         throw new EasyPointsClientError({
           endpoint: "/shopify/coupons",
@@ -398,35 +369,23 @@ describe("REDEEM_POINTS", () => {
       },
     });
 
-    expect(await redeem(action, context, "100")).toEqual({
-      success: false,
-      error: {
-        code: "loyalty_unavailable",
-        message: "The loyalty service is temporarily unavailable. Please try again later.",
-      },
-    });
-    expect(updateDiscountCodes).not.toHaveBeenCalled();
+    expect(jsonData(result)).toEqual(loyaltyUnavailable);
+    expect(discountCodesUpdate).not.toHaveBeenCalled();
     expect(errorSpy).toHaveBeenCalled();
+    errorSpy.mockRestore();
   });
 
   test("surfaces loyalty_unavailable when the API is unreachable (fetch rejects)", async () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    const action = createCartPointsAction();
-    const { context, updateDiscountCodes, updateAttributes } = makeContext({
+    const { result, discountCodesUpdate, attributesUpdate } = await run(redeem("100"), {
       createCoupon: async () => {
         throw new Error("network down");
       },
     });
 
-    expect(await redeem(action, context, "100")).toEqual({
-      success: false,
-      error: {
-        code: "loyalty_unavailable",
-        message: "The loyalty service is temporarily unavailable. Please try again later.",
-      },
-    });
-    expect(updateDiscountCodes).not.toHaveBeenCalled();
-    expect(updateAttributes).not.toHaveBeenCalled();
+    expect(jsonData(result)).toEqual(loyaltyUnavailable);
+    expect(discountCodesUpdate).not.toHaveBeenCalled();
+    expect(attributesUpdate).not.toHaveBeenCalled();
     expect(errorSpy).toHaveBeenCalled();
     errorSpy.mockRestore();
   });

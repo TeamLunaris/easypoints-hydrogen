@@ -1,52 +1,71 @@
-import { CacheNone, createWithCache } from "@shopify/hydrogen";
 import * as v from "valibot";
 
 import { keysToCamel } from "../shared/case";
 import { CreateCouponResponseSchema, ErrorResponseSchema } from "../shared/loyalty-schema";
 
 import { getHeaders, getUrl } from "./client";
-import { ContextError, EasyPointsClientError } from "./errors";
+import { EasyPointsClientError } from "./errors";
 import { queryCustomerLoyalty } from "./loyalty-customer";
+import { productPoints } from "./product";
+import { createCartPointsHandler } from "./routes/cartPoints";
+import { fetchShopLoyalty } from "./shop";
 
 import type { LoyaltyClientConfig } from "./client";
+import type { CustomerAccountOptions, CustomerLoyaltyLookup } from "./loyalty-customer";
+import type { ProductPoints, ProductPointsArgs } from "./product";
+import type { CartPointsHandler, CartPointsOptions } from "./routes/cartPoints";
 import type {
   ApiResponse,
   CreateCouponParams,
   CreateCouponResponse,
   CustomerLoyaltyMetafield,
   ErrorResponse,
+  ShopLoyaltyValue,
 } from "../types";
-import type { CustomerAccount, Storefront } from "@shopify/hydrogen";
+import type { CachingStrategy, StorefrontClient } from "@shopify/hydrogen";
 
-type WithCacheOptions = Parameters<typeof createWithCache>[0];
-
-/** Parameters for `createEasyPointsClient`, fed from the merchant's Hydrogen context. */
-export interface CreateEasyPointsClientParams extends LoyaltyClientConfig {
-  cache: WithCacheOptions["cache"];
-  waitUntil: WithCacheOptions["waitUntil"];
-  request: WithCacheOptions["request"];
+/** Options for {@link createEasyPoints}. */
+export interface CreateEasyPointsOptions extends LoyaltyClientConfig {
+  /** The request's Storefront API client, the one passed to `handleShopifyRoutes`. */
+  storefrontClient: StorefrontClient;
+  /**
+   * The cache strategy for the shop and product loyalty queries, such as `Cache.long()`. Pass it
+   * only when the Storefront API client has a cache; omitted, the queries run uncached.
+   */
+  cache?: CachingStrategy;
+  /**
+   * The request's Customer Account API client, customer session, session storage and context.
+   * Without it, every visitor gets guest points and redemption answers `401`.
+   */
+  customerAccount?: CustomerAccountOptions | null;
+  /** Options for the cart points handler in `handlers`. */
+  cartPoints?: CartPointsOptions;
 }
 
-/** The initialized Hydrogen context the loyalty client operates against. */
-export interface Context {
-  customerAccount: CustomerAccount;
-  storefront: Storefront;
+/** Authenticated calls to the easyPoints REST API. */
+export interface EasyPointsApi {
+  fetch: <T = unknown>(endpoint: string, options: RequestInit) => ApiResponse<T>;
+  createCoupon: (params: CreateCouponParams) => ApiResponse<CreateCouponResponse>;
 }
 
-interface LoyaltyInitParams {
-  customerAccount: CustomerAccount;
-  storefront: Storefront;
-}
-
-/** Public surface of the loyalty client (the source `Loyalty` interface). */
-export interface EasyPointsClient {
-  init: (context: LoyaltyInitParams) => void;
-  context: () => Context;
+/** The loyalty reads and API calls that {@link createEasyPoints} returns beside its handlers. */
+export interface EasyPointsServices {
+  /** Points the product earns for the request's customer, or `null` when unavailable. */
+  productPoints: (args: ProductPointsArgs) => Promise<ProductPoints | null>;
+  /**
+   * The logged-in customer's loyalty metafield, or `null` for guests and on any failure. Queries
+   * the Customer Account API at most once per {@link createEasyPoints} call.
+   */
   getCustomerLoyalty: () => Promise<CustomerLoyaltyMetafield | null>;
-  api: {
-    fetch: <T = unknown>(endpoint: string, options: RequestInit) => ApiResponse<T>;
-    createCoupon: (params: CreateCouponParams) => ApiResponse<CreateCouponResponse>;
-  };
+  /** The shop's earn rules, or `null` when the shop metafield is absent or invalid. */
+  getShopLoyalty: () => Promise<ShopLoyaltyValue | null>;
+  api: EasyPointsApi;
+}
+
+/** The easyPoints server integration for one request. */
+export interface EasyPoints extends EasyPointsServices {
+  /** Pass to `handleShopifyRoutes` in `handlers`. Serves `POST /api/cart/points`. */
+  handlers: { cartPoints: CartPointsHandler };
 }
 
 /** Max number of times `api.fetch` retries a 429 before giving up and returning the error. */
@@ -81,80 +100,10 @@ function parseRetryAfter(value: string | null): number {
 }
 
 /**
- * Creates an easyPoints loyalty client bound to a single request lifecycle.
- *
- * Typically mounted once per request as `context.loyalty` in the merchant's `context.ts`, then
- * wired to Hydrogen's `customerAccount`/`storefront` via {@link EasyPointsClient.init}. The
- * returned client owns the Bearer token and must only be used server-side.
- *
- * If `token` is empty a warning is logged (instead of throwing) so local dev without a token
- * still boots; unauthenticated requests will then surface as 4xx `ErrorResponse`s.
- *
- * @param params - Request lifecycle handles (`cache`, `waitUntil`, `request`) plus the explicit
- *   `{ token, endpoint? }` config (see {@link CreateEasyPointsClientParams}).
- * @returns An {@link EasyPointsClient} exposing `init`, `context`, `getCustomerLoyalty`, and `api`.
- *
- * @example
- * ```ts
- * // app/lib/context.ts
- * const loyalty = createEasyPointsClient({
- *   cache,
- *   waitUntil,
- *   request,
- *   token: env.EASY_POINTS_API_TOKEN,
- *   endpoint: env.EASY_POINTS_API_ENDPOINT,
- * });
- * loyalty.init({ customerAccount, storefront });
- * ```
+ * Creates the easyPoints REST API client. The returned client holds the Bearer token and must only
+ * be used server-side.
  */
-export function createEasyPointsClient({
-  cache,
-  waitUntil,
-  request,
-  token,
-  endpoint,
-}: CreateEasyPointsClientParams): EasyPointsClient {
-  const withCache = createWithCache({ cache, waitUntil, request });
-
-  const bearerToken = token;
-
-  let customerAccount: CustomerAccount | undefined;
-  let storefront: Storefront | undefined;
-
-  if (!bearerToken) {
-    // The merchant's context.ts owns the env var; warn rather than crash so dev without a
-    // token still boots (the API will reject the empty Bearer with a 4xx ErrorResponse).
-    console.warn("[easyPoints] Missing EASY_POINTS_API_TOKEN; requests will be unauthenticated.");
-  }
-
-  /**
-   * Binds the Hydrogen context to the client. Must be called (typically in `context.ts`) before
-   * {@link context} or {@link getCustomerLoyalty} are used.
-   *
-   * @param context - The request's `customerAccount` and `storefront` handles.
-   */
-  function init(context: LoyaltyInitParams) {
-    customerAccount = context.customerAccount;
-    storefront = context.storefront;
-  }
-
-  /**
-   * Returns the initialized Hydrogen context.
-   *
-   * @returns The `{ customerAccount, storefront }` supplied to {@link init}.
-   * @throws {ContextError} If {@link init} has not been called yet.
-   */
-  function context(): Context {
-    if (!customerAccount || !storefront) {
-      throw new ContextError();
-    }
-
-    return {
-      customerAccount,
-      storefront,
-    };
-  }
-
+function createApi({ token, endpoint }: LoyaltyClientConfig): EasyPointsApi {
   /**
    * Performs an authenticated request against the loyalty API and normalizes the result.
    *
@@ -165,44 +114,35 @@ export function createEasyPointsClient({
    * - **other 4xx** → resolves a camelCased {@link ErrorResponse} (does not throw);
    * - **5xx** → throws {@link EasyPointsClientError}.
    *
-   * Caching is disabled (`CacheNone`); the request is always sent fresh.
-   *
    * @typeParam T - Expected shape of a successful (2xx) response body.
-   * @param endpoint_ - Path appended to the base endpoint (leading slash optional).
+   * @param path - Path appended to the base endpoint (leading slash optional).
    * @param options - Standard `fetch` request init (method, body, headers, …).
+   * @param schema - When given, the camelCased 2xx body must match it, or the call resolves an
+   *   {@link ErrorResponse}.
    * @returns The camelCased success body, or an {@link ErrorResponse} for 4xx.
    * @throws {EasyPointsClientError} On 5xx responses.
    */
-  async function fetch<T = unknown>(
-    endpoint_: string,
+  async function apiFetch<T = unknown>(
+    path: string,
     options: RequestInit,
-    // When provided, the camelCased 2xx body is validated against this schema rather than blindly
-    // cast to `T`; a mismatch resolves to an `ErrorResponse` instead of leaking a malformed object.
     schema?: v.GenericSchema<unknown, T>,
   ): ApiResponse<T> {
-    const url = getUrl({ endpoint }, endpoint_);
+    const url = getUrl({ endpoint }, path);
 
     for (let attempt = 0; ; attempt++) {
-      const headers = getHeaders({ headers: options.headers, token: bearerToken ?? "" });
+      const headers = getHeaders({ headers: options.headers, token });
+      const response = await fetch(url, { ...options, headers });
 
-      const result = await withCache.fetch<T>(
-        url,
-        {
-          ...options,
-          headers,
-        },
-        // NOTE: for now we don't need caching, but in the future we can add caching if we use `GET` requests
-        // 1. Only for `GET` requests
-        // 2. Only if the response is not empty or an error
-        // 3. Use the query params as the cache key
-        {
-          cacheStrategy: CacheNone(),
-          shouldCacheResponse: () => false,
-          cacheKey: ["loyalty", endpoint_],
-        },
-      );
+      if (response.status >= 500) {
+        throw new EasyPointsClientError({ endpoint: path, response });
+      }
 
-      const { data, response } = result;
+      if (response.status === 429 && attempt < MAX_RETRY_ATTEMPTS) {
+        await sleep(parseRetryAfter(response.headers.get("Retry-After")));
+        continue;
+      }
+
+      const data: unknown = await response.json().catch(() => null);
 
       if (response.ok) {
         const body = keysToCamel(data);
@@ -211,7 +151,7 @@ export function createEasyPointsClient({
         const validated = v.safeParse(schema, body);
         if (validated.success) return validated.output;
 
-        console.error(`Invalid response body from ${endpoint_}:`, v.flatten(validated.issues));
+        console.error(`Invalid response body from ${path}:`, v.flatten(validated.issues));
         return {
           errors: [],
           status: response.status,
@@ -219,35 +159,20 @@ export function createEasyPointsClient({
         } satisfies ErrorResponse;
       }
 
-      if (response.status === 429 && attempt < MAX_RETRY_ATTEMPTS) {
-        await sleep(parseRetryAfter(response.headers.get("Retry-After")));
-        continue;
-      }
+      const fallback: ErrorResponse = {
+        errors: [],
+        status: response.status,
+        title: response.statusText || "Request failed",
+      };
+      if (data === null) return fallback;
 
-      if (response.status >= 400 && response.status < 500) {
-        const errorBody = data ?? (await response.json().catch(() => null));
-
-        const fallback: ErrorResponse = {
-          errors: [],
-          status: response.status,
-          title: response.statusText || "Request failed",
-        };
-        if (errorBody === null) return fallback;
-
-        // Validate the error envelope too; fall back to the status-derived error if it doesn't match.
-        const validated = v.safeParse(ErrorResponseSchema, keysToCamel(errorBody));
-        return validated.success ? validated.output : fallback;
-      }
-
-      throw new EasyPointsClientError({ endpoint: endpoint_, response });
+      const validated = v.safeParse(ErrorResponseSchema, keysToCamel(data));
+      return validated.success ? validated.output : fallback;
     }
   }
 
   /**
    * Redeems customer points into a discount coupon via `POST /shopify/coupons`.
-   *
-   * Serializes the params to the API's snake_case payload (`customer_id`, `point_value`,
-   * `product_ids`) and delegates to {@link fetch}, so status handling/retries are identical.
    *
    * @param params - Customer id, point value to redeem, and eligible product ids.
    * @returns The {@link CreateCouponResponse} on success, or an {@link ErrorResponse} for 4xx.
@@ -260,27 +185,69 @@ export function createEasyPointsClient({
       product_ids: params.productIds,
     });
 
-    return fetch("/shopify/coupons", { method: "POST", body }, CreateCouponResponseSchema);
+    return apiFetch("/shopify/coupons", { method: "POST", body }, CreateCouponResponseSchema);
   }
 
-  /**
-   * Fetches the logged-in customer's loyalty metafield via {@link queryCustomerLoyalty}.
-   *
-   * @returns The normalized {@link CustomerLoyaltyMetafield}, or `null` when unavailable
-   *   (e.g. not logged in, no metafield).
-   * @throws {ContextError} If {@link init} has not been called yet.
-   */
-  async function getCustomerLoyalty() {
-    return queryCustomerLoyalty(context());
+  return { fetch: apiFetch, createCoupon };
+}
+
+let warnedMissingToken = false;
+
+/**
+ * Creates the easyPoints server integration for one request: the cart points route handlers plus
+ * the loyalty reads that loaders call. Create it in the request middleware, pass `handlers` to
+ * `handleShopifyRoutes`, and hand the object to loaders.
+ *
+ * If `token` is empty a warning is logged once (instead of throwing) so local dev without a token
+ * still boots; unauthenticated requests will then surface as 4xx `ErrorResponse`s.
+ *
+ * @example
+ * ```ts
+ * const easyPoints = createEasyPoints({
+ *   token: env.EASY_POINTS_API_TOKEN,
+ *   storefrontClient,
+ *   customerAccount, // {client, session, sessionManager, requestContext}, or null
+ * });
+ *
+ * handleShopifyRoutes({ ..., handlers: [cartHandlers, easyPoints.handlers] });
+ *
+ * const points = await easyPoints.productPoints({ handle, selectedOptions });
+ * ```
+ */
+export function createEasyPoints({
+  token,
+  endpoint,
+  storefrontClient,
+  cache,
+  customerAccount,
+  cartPoints,
+}: CreateEasyPointsOptions): EasyPoints {
+  if (!token && !warnedMissingToken) {
+    warnedMissingToken = true;
+    console.warn("[easyPoints] Missing EASY_POINTS_API_TOKEN; requests will be unauthenticated.");
   }
+
+  let lookup: Promise<CustomerLoyaltyLookup> | undefined;
+  const lookupCustomerLoyalty = () =>
+    (lookup ??= customerAccount
+      ? queryCustomerLoyalty(customerAccount)
+      : Promise.resolve({ status: "guest" }));
+  const getCustomerLoyalty = async () => {
+    const result = await lookupCustomerLoyalty();
+    return result.status === "customer" ? result.loyalty : null;
+  };
+
+  const services: EasyPointsServices = {
+    api: createApi({ token, endpoint }),
+    getCustomerLoyalty,
+    getShopLoyalty: () => fetchShopLoyalty(storefrontClient, cache),
+    productPoints: (args) => productPoints({ storefrontClient, cache, getCustomerLoyalty }, args),
+  };
 
   return {
-    init,
-    context,
-    getCustomerLoyalty,
-    api: {
-      fetch,
-      createCoupon,
+    ...services,
+    handlers: {
+      cartPoints: createCartPointsHandler({ ...services, lookupCustomerLoyalty }, cartPoints),
     },
   };
 }

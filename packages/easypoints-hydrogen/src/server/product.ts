@@ -5,18 +5,27 @@ import * as Points from "../shared/points";
 
 import { PRODUCT_LOYALTY_QUERY } from "./graphql";
 import { fetchShopLoyalty } from "./shop";
+import { queryStorefront } from "./storefront";
 
-import type { EasyPointsClient } from "./loyalty";
 import type { CollectionBonusPoints } from "../shared/loyalty-schema";
 import type { ProductPoints } from "../shared/points";
-import type { Storefront } from "@shopify/hydrogen";
+import type { CustomerLoyaltyMetafield } from "../types";
+import type { CachingStrategy, StorefrontClient } from "@shopify/hydrogen";
 import type { CountryCode, SelectedOptionInput } from "@shopify/hydrogen/storefront-api-types";
 
 /** Arguments identifying the product/variant to score and the quantity in the cart. */
-interface ProductPointsArgs {
+export interface ProductPointsArgs {
   handle: string;
   selectedOptions: SelectedOptionInput[];
   quantity?: number;
+}
+
+/** Where {@link productPoints} reads the product, the shop rules and the customer's tier from. */
+export interface ProductPointsSources {
+  storefrontClient: StorefrontClient;
+  /** The cache strategy for the product and shop queries; omit it for uncached queries. */
+  cache?: CachingStrategy;
+  getCustomerLoyalty: () => Promise<CustomerLoyaltyMetafield | null>;
 }
 
 /**
@@ -32,21 +41,19 @@ interface ProductPointsArgs {
  * Resolves to `null` (rather than throwing) on every "no data" path — missing product, missing
  * price, missing shop loyalty — and logs unexpected errors to `console.error`.
  *
- * @param loyalty - The initialized {@link EasyPointsClient}.
+ * @param sources - The Storefront API client and the customer loyalty lookup.
  * @param args - The product handle, selected options, and quantity (default `1`).
  * @returns The computed {@link ProductPoints}, or `null` when unavailable.
  */
 export async function productPoints(
-  loyalty: EasyPointsClient,
+  { storefrontClient, cache, getCustomerLoyalty }: ProductPointsSources,
   { handle, selectedOptions, quantity = 1 }: ProductPointsArgs,
 ): Promise<ProductPoints | null> {
   try {
-    const { storefront } = loyalty.context();
-
     const [product, shopLoyalty, customerLoyalty] = await Promise.all([
-      fetchProductLoyalty(storefront, { handle, selectedOptions }),
-      fetchShopLoyalty(storefront),
-      loyalty.getCustomerLoyalty(),
+      fetchProductLoyalty(storefrontClient, { handle, selectedOptions, cache }),
+      fetchShopLoyalty(storefrontClient, cache),
+      getCustomerLoyalty(),
     ]);
 
     if (!product) return null;
@@ -111,35 +118,41 @@ interface ProductLoyaltyQueryData {
   } | null;
 }
 
-/** Options for {@link fetchProductLoyalty}; `country`/`firstCollections` mirror the query defaults. */
+/** Options for {@link fetchProductLoyalty}; `priceCountry`/`firstCollections` mirror the query defaults. */
 interface FetchProductLoyaltyOptions {
   handle: string;
   selectedOptions: SelectedOptionInput[];
-  country?: CountryCode;
+  priceCountry?: CountryCode;
   firstCollections?: number;
+  cache?: CachingStrategy;
 }
 
 /**
  * Fetches a product's price and its collections' bonus-point metafields.
  *
- * @param storefront - The Hydrogen storefront client.
- * @param options - The product handle, selected options, and optional `country` (default `US`) /
- *   `firstCollections` (default `10`).
+ * @param storefrontClient - The Storefront API client for the request.
+ * @param options - The product handle, selected options, optional `priceCountry` (default `US`)
+ *   / `firstCollections` (default `10`), and the cache strategy (default: uncached).
  * @returns `{ price, collections }` (`price` is in the currency's smallest unit and may be `null`
- *   when the variant has no parseable amount), or `null` when the product is not found.
+ *   when the variant has no parseable amount), or `null` when the product is not found or the
+ *   query returns GraphQL errors.
  */
 export async function fetchProductLoyalty(
-  storefront: Storefront,
-  { handle, selectedOptions, country = "US", firstCollections = 10 }: FetchProductLoyaltyOptions,
+  storefrontClient: StorefrontClient,
+  {
+    handle,
+    selectedOptions,
+    priceCountry = "US",
+    firstCollections = 10,
+    cache,
+  }: FetchProductLoyaltyOptions,
 ): Promise<{ price: number | null; collections: CollectionBonusPoints[] } | null> {
-  const { product } = await storefront.query<ProductLoyaltyQueryData>(PRODUCT_LOYALTY_QUERY, {
-    variables: { handle, selectedOptions, country, firstCollections } as unknown as Record<
-      string,
-      unknown
-    >,
-    cache: storefront.CacheLong(),
-  });
-
+  const data = await queryStorefront<ProductLoyaltyQueryData>(
+    storefrontClient,
+    PRODUCT_LOYALTY_QUERY,
+    { variables: { handle, selectedOptions, priceCountry, firstCollections }, cache },
+  );
+  const product = data?.product;
   if (!product) return null;
 
   const variantPrice = product.selectedOrFirstAvailableVariant?.price;

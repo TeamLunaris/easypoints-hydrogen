@@ -4,11 +4,11 @@
 
 export { jsonResponse, setupFetchMock } from "./http";
 export {
-  makeCart,
-  makeCustomerContext,
+  makeCustomerAccount,
+  makeHandlerContext,
   makeLine,
-  makeLoyaltyClient,
-  makeStorefront,
+  makeProductPointsSources,
+  makeStorefrontClient,
 } from "./context";
 export { account, amount, loyaltyCustomer, loyaltyMetafield, tier } from "./fixtures/loyalty";
 export { bonusCollection, SHOP_VALUE, shopValue } from "./fixtures/shop";

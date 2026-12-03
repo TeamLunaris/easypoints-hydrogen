@@ -9,29 +9,20 @@ if (typeof window !== "undefined") {
   );
 }
 
-// Loyalty client factory + its public types.
-export { createEasyPointsClient } from "./server/loyalty";
-export type { Context, CreateEasyPointsClientParams, EasyPointsClient } from "./server/loyalty";
+export { createEasyPoints } from "./server/loyalty";
+export type {
+  CreateEasyPointsOptions,
+  EasyPoints,
+  EasyPointsApi,
+  EasyPointsServices,
+} from "./server/loyalty";
+export type { CustomerAccountOptions } from "./server/loyalty-customer";
+export type { ProductPoints, ProductPointsArgs } from "./server/product";
+export type { CartLine, CartPointsHandler, CartPointsOptions } from "./server/routes/cartPoints";
 
-// Customer loyalty query.
-export { queryCustomerLoyalty } from "./server/loyalty-customer";
+export { EasyPointsClientError } from "./server/errors";
 
-// Shop + product points math.
-export { fetchShopLoyalty } from "./server/shop";
-export { productPoints } from "./server/product";
-
-// Cart points action dispatcher. The browser-safe route contract (action ids, route path,
-// response types) lives on the root entry `@teamlunaris/easypoints-hydrogen`, not here.
-export { createCartPointsAction } from "./server/routes/cartPoints";
-
-// Errors.
-export {
-  ContextError,
-  CustomerNotAuthenticatedError,
-  EasyPointsClientError,
-} from "./server/errors";
-
-// GraphQL queries + fragments (merchants embed the fragments in their own codegen).
+// Merchants embed the fragments in their own codegen.
 export {
   COLLECTION_LOYALTY_METAFIELD_FRAGMENT,
   COLLECTIONS_LOYALTY_FRAGMENT,

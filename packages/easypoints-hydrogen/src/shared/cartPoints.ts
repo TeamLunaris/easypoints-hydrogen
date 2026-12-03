@@ -1,12 +1,7 @@
-// Browser-safe contract for the cart-points resource route.
-//
-// Plain string constants + response types shared across the trust boundary: the server `action`
-// dispatcher (`server/routes/cartPoints.ts`), the client hooks (`useCartPoints` /
-// `useCartRedemption`), and the merchant's own route module all import from here. It holds no
-// secrets and no server-only code, so it ships safely in the browser bundle via the root entry —
-// keeping a single source of truth instead of each side pinning its own copy.
+// Browser-safe contract between the cart-points handler (`server/routes/cartPoints.ts`) and the
+// client hooks. It holds no secrets and no server-only code.
 
-/** Default path the merchant should mount the resource route at. */
+/** Path the cart-points handler serves. Hydrogen also matches it under a locale prefix. */
 export const CART_POINTS_ROUTE_PATH = "/api/cart/points";
 
 /** The `action` form-field values the dispatcher switches on. */
@@ -16,7 +11,11 @@ export const CART_POINTS_ACTIONS = {
   UNDO_REDEEM: "UndoRedeem",
 } as const;
 
-/** Structured error returned by the redeem action (replaces the source's `t::` strings). */
+/**
+ * Error returned by the redeem action. `code` is `invalid_points`, `no_points_balance`, `empty_cart`,
+ * `redemption_failed`, `coupon_creation_failed` or `loyalty_unavailable` from the handler, and
+ * `network_error` from the client hooks.
+ */
 export interface PointsActionError {
   code?: string;
   message: string;

@@ -2,17 +2,12 @@ import { describe, expect, test } from "vite-plus/test";
 
 import { productPoints } from "./product";
 
-import { makeLoyaltyClient } from "../test-support/context";
+import { makeProductPointsSources } from "../test-support/context";
 import { bonusCollection, shopValue } from "../test-support/fixtures/shop";
 
-import type { EasyPointsClient } from "./loyalty";
 import type { CustomerLoyaltyMetafield } from "../types";
 
-type LoyaltyFixture = Parameters<typeof makeLoyaltyClient>[0];
-
-/** The `EasyPointsClient` `productPoints` consumes, built from the storefront/customer fixtures. */
-const makeLoyalty = (fixture: LoyaltyFixture): EasyPointsClient =>
-  makeLoyaltyClient(fixture).loyalty;
+const makeLoyalty = makeProductPointsSources;
 
 const args = { handle: "a-product", selectedOptions: [], quantity: 1 };
 

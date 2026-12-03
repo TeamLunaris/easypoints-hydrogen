@@ -17,7 +17,12 @@ export function emptyCart(): RedeemPointsResponse {
   return failure("empty_cart", "Cart has no eligible lines to redeem against");
 }
 
-/** `loyalty_unavailable`: the loyalty service failed (5xx or network). */
+/** `no_points_balance`: a logged-in customer without loyalty data. */
+export function noPointsBalance(): RedeemPointsResponse {
+  return failure("no_points_balance", "Customer has no points balance");
+}
+
+/** `loyalty_unavailable`: the loyalty service or the customer query failed. */
 export function loyaltyUnavailable(): RedeemPointsResponse {
   return failure(
     "loyalty_unavailable",
