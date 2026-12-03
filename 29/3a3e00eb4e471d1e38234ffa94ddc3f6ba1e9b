@@ -1,0 +1,63 @@
+packages/easypoints-hydrogen/AGENTS.md
+  s_215cc342960208::t_eaf5517fcc7e78 86
+  s_215cc342960208::t_57a9bf3decba4d 80
+  s_215cc342960208::t_250a808acb3aa2 40-42,50-52,66
+packages/easypoints-hydrogen/src/server/hydrogen.test.ts
+  s_215cc342960208::t_39d3dbabdd3afe 19,39,50,52,61,63,70,72,77,79,93,100-101,104,106,108-109,113-118
+  s_215cc342960208::t_a6fb033779b7e6 121,136
+packages/easypoints-hydrogen/src/server/loyalty.ts
+  s_215cc342960208::t_5e81a036188a26 194-195,197-199,201,208-209,214,220,225-226,230-234,239-240
+  s_215cc342960208::t_00f5469072eb74 14
+  s_215cc342960208::t_a46f71747bcb56 29-30,37-38,40,54-59,61,65
+docs/getting-started.md
+  s_215cc342960208::t_087501d48ea322 24-25,33-35,49-50
+  s_215cc342960208::t_e8e0142701e774 64-65,68-70,74
+  s_215cc342960208::t_bf855786a98f72 51
+packages/easypoints-hydrogen/src/server.ts
+  s_215cc342960208::t_07e2af6ff4614a 19
+packages/easypoints-hydrogen/src/server/loyalty.test.ts
+  s_215cc342960208::t_e7db0074678952 12
+CHANGELOG.md
+  s_215cc342960208::t_266732545395a3 24
+  s_215cc342960208::t_54fa9dca13a538 14-17
+packages/easypoints-hydrogen/src/server/routes/cartPoints.ts
+  s_215cc342960208::t_2b05c1f2ce9d58 232
+  s_215cc342960208::t_b093272aeffafb 238
+  s_215cc342960208::t_53cc854bf2037a 124,128
+packages/easypoints-hydrogen/src/server/loyalty-customer.ts
+  s_215cc342960208::t_486d029ffb6d18 15,17-18
+  s_215cc342960208::t_ac5104e09eb501 50,53-58,60,63
+packages/easypoints-hydrogen/src/server/loyalty-customer.test.ts
+  s_215cc342960208::t_855015a6d20dcf 5
+  s_215cc342960208::t_1ddf58e41c1af4 42
+  s_215cc342960208::t_1b4693d09197e8 54-55,57-58,62,66,69-70
+packages/easypoints-hydrogen/README.md
+  s_215cc342960208::t_dadf895366d7b6 55-56,64-65,78,81
+packages/easypoints-hydrogen/llms.txt
+  s_215cc342960208::t_f7f92fe8575344 27
+packages/easypoints-hydrogen/src/shared/customer-loyalty.ts
+  s_215cc342960208::t_a512cca0ba1df7 28
+packages/easypoints-hydrogen/src/client/hydrogen.test.tsx
+  s_215cc342960208::t_af9d38fdbbd6fe 29
+packages/easypoints-hydrogen/src/test-support/context.ts
+  s_215cc342960208::t_084e45ffca6b12 149,152
+  s_215cc342960208::t_8053d7e7406436 207,209-210
+CLAUDE.md
+  s_215cc342960208::t_2982351c4e20cb 11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "293a3e00eb4e471d1e38234ffa94ddc3f6ba1e9b",
+  "prompts": {},
+  "sessions": {
+    "s_215cc342960208": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "693423d5-dd71-41d8-b8c6-13e6d4dc4a91",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "NexPB <1289189+NexPB@users.noreply.github.com>"
+    }
+  }
+}
