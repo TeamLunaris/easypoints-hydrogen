@@ -15,16 +15,15 @@ export interface Coupon {
  */
 export function fromResponse(
   response: CreateCouponResponse | ErrorResponse,
-  points: number,
 ): { ok: true; coupon: Coupon } | { ok: false; error: RedeemPointsResponse } {
   if ("errors" in response) {
     const message = response.errors?.length ? response.errors.join(", ") : response.title;
-    return { ok: false, error: RedemptionError.redemptionFailed(message, points) };
+    return { ok: false, error: RedemptionError.redemptionFailed(message) };
   }
 
   if ("data" in response && response.data?.code) {
     return { ok: true, coupon: { code: response.data.code } };
   }
 
-  return { ok: false, error: RedemptionError.couponCreationFailed(points) };
+  return { ok: false, error: RedemptionError.couponCreationFailed() };
 }

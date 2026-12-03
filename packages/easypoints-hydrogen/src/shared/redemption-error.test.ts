@@ -2,16 +2,18 @@ import { describe, expect, test } from "vite-plus/test";
 
 import * as RedemptionError from "./redemption-error";
 
-describe("RedemptionError.invalidPoints", () => {
-  test("echoes the requested points", () => {
-    expect(RedemptionError.invalidPoints(1.5)).toEqual({
+describe("RedemptionError", () => {
+  test("builds a failure response with the error code and message", () => {
+    expect(RedemptionError.invalidPoints()).toEqual({
       success: false,
       error: { code: "invalid_points", message: "Points must be a positive integer" },
-      points: 1.5,
     });
   });
 
-  test("echoes 0 for non-numeric input, which would serialize to null", () => {
-    expect(RedemptionError.invalidPoints(Number("abc")).points).toBe(0);
+  test("carries the easyPoints API's message in redemption_failed", () => {
+    expect(RedemptionError.redemptionFailed("too few points")).toEqual({
+      success: false,
+      error: { code: "redemption_failed", message: "too few points" },
+    });
   });
 });

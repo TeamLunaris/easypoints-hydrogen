@@ -30,9 +30,7 @@ export type CalculatePointsResponse = {
   pointsMap: Record<string, number | null>;
 };
 
-/** Response for the `REDEEM_POINTS` action. */
-export interface RedeemPointsResponse {
-  success: boolean;
-  points: number;
-  error?: PointsActionError;
-}
+/** Response for the `REDEEM_POINTS` action: the redeemed points, or the error. */
+export type RedeemPointsResponse =
+  | { success: true; points: number }
+  | { success: false; error: PointsActionError };

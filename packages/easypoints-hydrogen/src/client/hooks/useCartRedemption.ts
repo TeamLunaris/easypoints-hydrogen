@@ -118,7 +118,7 @@ export function useCartRedemption(params: UseCartRedemptionParams = {}) {
   // them — so neither needs its own state nor an effect to copy `fetcher.data`.
   const settled = !isSubmitting && fetcher.data && "success" in fetcher.data ? fetcher.data : null;
   const redeemedPoints = settled?.success ? settled.points : null;
-  const error = settled && !settled.success ? (settled.error ?? null) : null;
+  const error = settled && !settled.success ? settled.error : null;
 
   const submit = useCallback(() => {
     if (!isValid) return;

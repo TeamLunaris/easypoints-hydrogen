@@ -119,11 +119,11 @@ export function createCartPointsAction(options: CreateCartPointsActionOptions = 
     if (!loyalty) throw new CustomerNotAuthenticatedError();
 
     const points = Number(formData.get("points"));
-    if (!Points.isValid(points)) return RedemptionError.invalidPoints(points);
+    if (!Points.isValid(points)) return RedemptionError.invalidPoints();
 
     const cart = await context.cart.get();
     const productIds = Redemption.eligibleProductIds(eligibleLines(cart));
-    if (productIds.length === 0) return RedemptionError.emptyCart(points);
+    if (productIds.length === 0) return RedemptionError.emptyCart();
 
     // The client returns an `ErrorResponse` for 4xx but throws on 5xx and network failures; catch
     // those so an easyPoints outage degrades to a graceful error instead of crashing the action.
@@ -137,10 +137,10 @@ export function createCartPointsAction(options: CreateCartPointsActionOptions = 
       });
     } catch (error) {
       console.error("[easyPoints] coupon creation failed:", error);
-      return RedemptionError.loyaltyUnavailable(points);
+      return RedemptionError.loyaltyUnavailable();
     }
 
-    const result = Coupon.fromResponse(resp, points);
+    const result = Coupon.fromResponse(resp);
     if (!result.ok) return result.error;
 
     const codes = (cart?.discountCodes ?? []).map((dc) => dc.code);
