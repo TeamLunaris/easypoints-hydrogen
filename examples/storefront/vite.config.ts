@@ -1,21 +1,31 @@
-import {defineConfig} from 'vite';
-import {hydrogen} from '@shopify/hydrogen/vite';
-import {oxygen} from '@shopify/mini-oxygen/vite';
-import {reactRouter} from '@react-router/dev/vite';
+import { reactRouter } from "@react-router/dev/vite";
+import { localHttps } from "@shopify/hydrogen/vite";
+import { oxygen } from "@shopify/mini-oxygen/vite";
+import tailwindcss from "@tailwindcss/vite";
+import { defineConfig } from "vite";
+
+const oxygenPlugins = oxygen();
+const enabled = process.env.npm_lifecycle_event === "dev:https";
+const httpsOptions = { enabled };
 
 export default defineConfig({
-  plugins: [hydrogen(), oxygen(), reactRouter()],
+  plugins: [localHttps(httpsOptions), tailwindcss(), ...oxygenPlugins, reactRouter()],
   resolve: {
     tsconfigPaths: true,
-    // Belt-and-suspenders alongside the root .npmrc hoist patterns: guarantee the linked
-    // `@teamlunaris/easypoints-hydrogen` library and this app share a single copy of React /
-    // React Router / Hydrogen, so hooks and context resolve to one instance.
-    dedupe: ['react', 'react-dom', 'react-router', '@shopify/hydrogen'],
   },
   build: {
     // Allow a strict Content-Security-Policy
     // without inlining assets as base64:
     assetsInlineLimit: 0,
+  },
+  environments: {
+    ssr: {
+      build: {
+        // Build the Oxygen Worker entry, which wraps React Router's server
+        // build, instead of React Router's default server build module.
+        rolldownOptions: { input: "./server.ts" },
+      },
+    },
   },
   ssr: {
     optimizeDeps: {
@@ -30,13 +40,18 @@ export default defineConfig({
        * @see https://vitejs.dev/config/dep-optimization-options
        */
       include: [
-        'react-router > set-cookie-parser',
-        'react-router > cookie',
-        'react-router',
+        "react",
+        "react/jsx-runtime",
+        "react/jsx-dev-runtime",
+        "react-dom",
+        "react-dom/server",
+        "react-router > set-cookie-parser",
+        "react-router > cookie",
+        "react-router",
       ],
     },
   },
   server: {
-    allowedHosts: ['.tryhydrogen.dev'],
+    allowedHosts: [".tryhydrogen.dev"],
   },
 });
