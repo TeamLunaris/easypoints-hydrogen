@@ -17,7 +17,6 @@
   "imports": {
     "react": "npm:react@^19",
     "react/jsx-runtime": "npm:react@^19/jsx-runtime",
-    "react-router": "npm:react-router@^7.12",
     "valibot": "npm:valibot@^1",
     "@shopify/hydrogen": "npm:@shopify/hydrogen@^2026.10.0",
     "@shopify/hydrogen/storefront-api-types": "npm:@shopify/hydrogen@^2026.10.0/storefront-api-types",

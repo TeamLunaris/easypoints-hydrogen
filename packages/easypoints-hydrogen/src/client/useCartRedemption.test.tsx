@@ -5,29 +5,16 @@ import { describe, expect, test, vi } from "vite-plus/test";
 import { useCartRedemption } from "./hooks/useCartRedemption";
 
 import { account } from "../test-support/fixtures/loyalty";
-import { createWrapper, setupFetcherMock } from "../test-support/react";
+import { createWrapper, setupCartPointsFetch } from "../test-support/react";
 
-import type { RedeemPointsResponse } from "../shared/cartPoints";
-import type { FetcherMock } from "../test-support/react";
+const http = setupCartPointsFetch();
 
-// A single mutable fetcher stands in for `useFetcher`. Tests drive it by mutating `data` / `state`
-// and re-rendering, then assert on `submit`. Hoisted so the `vi.mock` factory can close over it.
-const mock = vi.hoisted((): FetcherMock<RedeemPointsResponse> => {
-  const submit = vi.fn();
-
-  return {
-    submit,
-    fetcher: { data: undefined, state: "idle", submit },
-  };
-});
-
-vi.mock("react-router", () => ({
-  useFetcher: () => mock.fetcher,
-}));
-
-setupFetcherMock(mock);
-
-const ROUTE = { method: "POST", action: "/api/cart/points" };
+/** A hook with 1000 points whose field holds `points`, ready to submit. */
+function renderRedemption(points = "300", params = {}) {
+  const hook = renderHook(() => useCartRedemption({ pointsBalance: 1000, ...params }));
+  act(() => hook.result.current.input.setValue(points));
+  return hook;
+}
 
 describe("useCartRedemption", () => {
   describe("input validation + clamping", () => {
@@ -75,9 +62,9 @@ describe("useCartRedemption", () => {
       expect(result.current.form.isValid).toBe(false);
     });
 
-    test("rejects everything while the cart is optimistic", () => {
+    test("rejects everything while cart changes are pending", () => {
       const { result } = renderHook(() =>
-        useCartRedemption({ pointsBalance: 1000, isOptimistic: true }),
+        useCartRedemption({ pointsBalance: 1000, isPending: true }),
       );
 
       act(() => result.current.input.setValue("500"));
@@ -123,134 +110,154 @@ describe("useCartRedemption", () => {
   });
 
   describe("redeem", () => {
-    test("submits the REDEEM action and surfaces redeemedPoints on success", () => {
-      const { result, rerender } = renderHook(() => useCartRedemption({ pointsBalance: 1000 }));
+    test("posts the REDEEM action and surfaces redeemedPoints on success", async () => {
+      const { result } = renderRedemption("300");
 
-      act(() => result.current.input.setValue("300"));
       act(() => result.current.form.submit());
+      expect(http.requests[0]).toMatchObject({
+        url: "/api/cart/points",
+        method: "POST",
+        fields: { action: "RedeemPoints", points: "300" },
+      });
+      expect(result.current.form.isSubmitting).toBe(true);
 
-      expect(mock.submit).toHaveBeenCalledWith({ action: "RedeemPoints", points: 300 }, ROUTE);
+      await act(() => http.respond({ success: true, points: 300 }));
 
-      mock.fetcher.data = { success: true, points: 300 };
-      act(() => rerender());
+      expect(result.current.form.isSubmitting).toBe(false);
+      expect(result.current.result).toEqual({ redeemedPoints: 300, error: null });
+    });
 
-      expect(result.current.result.redeemedPoints).toBe(300);
-      expect(result.current.result.error).toBe(null);
+    test("calls onCartChange after a successful redeem", async () => {
+      const onCartChange = vi.fn();
+      const { result } = renderRedemption("300", { onCartChange });
+
+      act(() => result.current.form.submit());
+      expect(onCartChange).not.toHaveBeenCalled();
+
+      await act(() => http.respond({ success: true, points: 300 }));
+      expect(onCartChange).toHaveBeenCalledTimes(1);
+    });
+
+    test("ignores a second submit while one is in flight", () => {
+      const { result } = renderRedemption("300");
+
+      act(() => {
+        result.current.form.submit();
+        result.current.form.submit();
+      });
+
+      expect(http.requests).toHaveLength(1);
+    });
+
+    test("is a no-op while cart changes are pending", () => {
+      const { result } = renderRedemption("100", { isPending: true });
+
+      act(() => result.current.form.submit());
+      expect(http.requests).toHaveLength(0);
     });
 
     test("is not submittable with empty input", () => {
       const { result } = renderHook(() => useCartRedemption({ pointsBalance: 100 }));
 
-      // submit() guards only on isOptimistic, but callers gate on isValid; assert the value.
-      expect(result.current.input.value).toBe("");
+      act(() => result.current.form.submit());
       expect(result.current.form.isValid).toBe(false);
+      expect(http.requests).toHaveLength(0);
     });
   });
 
   describe("undo", () => {
-    test("submits the UNDO action and clears redeemed state", () => {
-      const { result, rerender } = renderHook(() => useCartRedemption({ pointsBalance: 1000 }));
-
-      mock.fetcher.data = { success: true, points: 200 };
-      act(() => rerender());
-      expect(result.current.result.redeemedPoints).toBe(200);
+    test("posts the UNDO action, clears the field and redeemed state, then calls onCartChange", async () => {
+      const onCartChange = vi.fn();
+      const { result } = renderRedemption("200", { onCartChange });
+      act(() => result.current.form.submit());
+      await act(() => http.respond({ success: true, points: 200 }));
 
       act(() => result.current.form.undo());
-      expect(mock.submit).toHaveBeenCalledWith({ action: "UndoRedeem" }, ROUTE);
-
-      // UNDO puts the fetcher in flight, then resolves to a null body — both clear the points.
-      mock.fetcher.state = "submitting";
-      act(() => rerender());
+      expect(http.requests[1]?.fields).toEqual({ action: "UndoRedeem" });
+      expect(result.current.input.value).toBe("");
       expect(result.current.result.redeemedPoints).toBe(null);
 
-      mock.fetcher.state = "idle";
-      mock.fetcher.data = null;
-      act(() => rerender());
-      expect(result.current.result.redeemedPoints).toBe(null);
+      await act(() => http.respond(null));
+      expect(result.current.result).toEqual({ redeemedPoints: null, error: null });
+      expect(onCartChange).toHaveBeenCalledTimes(2);
     });
   });
 
   describe("error", () => {
-    test("populates from a structured error response", () => {
-      const { result, rerender } = renderHook(() => useCartRedemption({ pointsBalance: 1000 }));
+    test("populates from a failed redeem and does not call onCartChange", async () => {
+      const onCartChange = vi.fn();
+      const { result } = renderRedemption("300", { onCartChange });
 
-      mock.fetcher.data = {
-        success: false,
-        error: { code: "redemption_failed", message: "Coupon could not be created" },
-      };
-      act(() => rerender());
-
-      expect(result.current.result.error).toEqual({
-        code: "redemption_failed",
-        message: "Coupon could not be created",
-      });
-      expect(result.current.result.redeemedPoints).toBe(null);
-    });
-
-    test("clears a prior error once a redeem succeeds", () => {
-      const { result, rerender } = renderHook(() => useCartRedemption({ pointsBalance: 1000 }));
-
-      mock.fetcher.data = { success: false, error: { message: "nope" } };
-      act(() => rerender());
-      expect(result.current.result.error).not.toBe(null);
-
-      mock.fetcher.data = { success: true, points: 100 };
-      act(() => rerender());
-      expect(result.current.result.error).toBe(null);
-      expect(result.current.result.redeemedPoints).toBe(100);
-    });
-
-    test("clears a previous error when a new submit starts", () => {
-      const { result, rerender } = renderHook(() => useCartRedemption({ pointsBalance: 1000 }));
-
-      mock.fetcher.data = { success: false, error: { message: "nope" } };
-      act(() => rerender());
-      expect(result.current.result.error).not.toBe(null);
-
-      mock.fetcher.state = "submitting";
-      act(() => rerender());
-      expect(result.current.result.error).toBe(null);
-    });
-  });
-
-  describe("isSubmitting", () => {
-    test("reflects the fetcher submitting state", () => {
-      mock.fetcher.state = "submitting";
-      const { result } = renderHook(() => useCartRedemption({ pointsBalance: 1000 }));
-      expect(result.current.form.isSubmitting).toBe(true);
-    });
-  });
-
-  describe("optimistic guard", () => {
-    test("redeem() is a no-op while the cart is optimistic", () => {
-      const { result } = renderHook(() =>
-        useCartRedemption({ pointsBalance: 1000, isOptimistic: true }),
+      act(() => result.current.form.submit());
+      await act(() =>
+        http.respond({
+          success: false,
+          error: { code: "redemption_failed", message: "Coupon could not be created" },
+        }),
       );
 
-      act(() => result.current.input.setValue("100"));
-      act(() => result.current.form.submit());
+      expect(result.current.result).toEqual({
+        redeemedPoints: null,
+        error: { code: "redemption_failed", message: "Coupon could not be created" },
+      });
+      expect(onCartChange).not.toHaveBeenCalled();
+    });
 
-      expect(mock.submit).not.toHaveBeenCalled();
+    test("populates from the handler's error response", async () => {
+      const { result } = renderRedemption("300");
+
+      act(() => result.current.form.submit());
+      await act(() =>
+        http.respond(
+          {
+            error: { code: "customer_not_authenticated", message: "Customer is not authenticated" },
+          },
+          401,
+        ),
+      );
+
+      expect(result.current.result.error).toEqual({
+        code: "customer_not_authenticated",
+        message: "Customer is not authenticated",
+      });
+    });
+
+    test("reports a network failure and re-enables the form", async () => {
+      const { result } = renderRedemption("300");
+
+      act(() => result.current.form.submit());
+      await act(() => http.respond("network"));
+
+      expect(result.current.result.error?.code).toBe("network_error");
+      expect(result.current.form.isSubmitting).toBe(false);
+    });
+
+    test("clears a previous error when a new submit starts", async () => {
+      const { result } = renderRedemption("300");
+
+      act(() => result.current.form.submit());
+      await act(() => http.respond({ success: false, error: { message: "nope" } }));
+      expect(result.current.result.error).not.toBe(null);
+
+      act(() => result.current.form.submit());
+      expect(result.current.result.error).toBe(null);
+
+      await act(() => http.respond({ success: true, points: 300 }));
+      expect(result.current.result).toEqual({ redeemedPoints: 300, error: null });
     });
   });
 
   describe("provider fallback", () => {
-    test("reads balance and route from the provider", () => {
+    test("reads the balance from the provider", () => {
       const { result } = renderHook(() => useCartRedemption(), {
-        wrapper: createWrapper({
-          route: "/custom/cart/points",
-          customerLoyalty: account(800),
-        }),
+        wrapper: createWrapper({ customerLoyalty: account(800) }),
       });
 
       act(() => result.current.input.setValue("800"));
       expect(result.current.form.isValid).toBe(true);
 
       act(() => result.current.form.submit());
-      expect(mock.submit).toHaveBeenCalledWith(
-        { action: "RedeemPoints", points: 800 },
-        { method: "POST", action: "/custom/cart/points" },
-      );
+      expect(http.requests[0]?.fields).toEqual({ action: "RedeemPoints", points: "800" });
     });
 
     test("explicit params win over the provider", () => {
