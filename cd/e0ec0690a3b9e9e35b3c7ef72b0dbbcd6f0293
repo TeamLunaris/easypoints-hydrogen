@@ -1,0 +1,33 @@
+examples/storefront/app/lib/cart.ts
+  s_215cc342960208::t_1ccfc272999035 8-9
+examples/storefront/app/lib/easy-points.ts
+  s_215cc342960208::t_f9a40ab4d72731 1-4
+examples/storefront/app/lib/env.ts
+  s_215cc342960208::t_53ad25f24941cf 4-5
+examples/storefront/app/root.tsx
+  s_215cc342960208::t_515265775129ee 8,31,66-71,81-82,89
+examples/storefront/app/routes/cart.tsx
+  s_215cc342960208::t_9faeed6c90d259 3,8,10,20-24,27-76,81,125
+examples/storefront/app/routes/products.$handle.tsx
+  s_215cc342960208::t_fbe75eae8df678 13,17,170-171,173,398-408,723
+examples/storefront/package.json
+  s_215cc342960208::t_cbc7edfc639145 19
+pnpm-lock.yaml
+  s_215cc342960208::t_ce9d25d6368f19 29-31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "cde0ec0690a3b9e9e35b3c7ef72b0dbbcd6f0293",
+  "prompts": {},
+  "sessions": {
+    "s_215cc342960208": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "693423d5-dd71-41d8-b8c6-13e6d4dc4a91",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "NexPB <1289189+NexPB@users.noreply.github.com>"
+    }
+  }
+}
