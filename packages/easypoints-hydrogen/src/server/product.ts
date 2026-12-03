@@ -1,12 +1,14 @@
 import * as v from "valibot";
 
 import { CollectionBonusPointsSchema } from "../shared/loyalty-schema";
+import * as Points from "../shared/points";
 
 import { PRODUCT_LOYALTY_QUERY } from "./graphql";
 import { fetchShopLoyalty } from "./shop";
 
 import type { EasyPointsClient } from "./loyalty";
 import type { CollectionBonusPoints } from "../shared/loyalty-schema";
+import type { ProductPoints } from "../shared/points";
 import type { Storefront } from "@shopify/hydrogen";
 import type { CountryCode, SelectedOptionInput } from "@shopify/hydrogen/storefront-api-types";
 
@@ -15,12 +17,6 @@ interface ProductPointsArgs {
   handle: string;
   selectedOptions: SelectedOptionInput[];
   quantity?: number;
-}
-
-/** Points earned for a product: per-unit (`singlePoints`) and for the full line (`totalPoints`). */
-export interface ProductPoints {
-  totalPoints: number;
-  singlePoints: number;
 }
 
 /**
@@ -57,28 +53,13 @@ export async function productPoints(
     if (product.price === null) return null;
     if (!shopLoyalty) return null;
 
-    let { percentage } = shopLoyalty;
-    const { price } = product;
-    if (customerLoyalty && shopLoyalty.point_rules[customerLoyalty.tierUid]) {
-      percentage = shopLoyalty.point_rules[customerLoyalty.tierUid].percentage;
-    }
-
-    const maxCollectionBonusRatio = product.collections.reduce((maxRatio, collection) => {
-      if (collection.active) {
-        const ratio = collection.point_value / collection.currency_value;
-        return ratio >= maxRatio ? ratio : maxRatio;
-      }
-
-      return maxRatio;
-    }, 0.0);
-
-    const rate = percentage / 100 + maxCollectionBonusRatio;
-    const rawPoints = price * rate;
-
-    return {
-      totalPoints: Math.floor(rawPoints * quantity),
-      singlePoints: Math.floor(rawPoints),
-    };
+    return Points.forProduct({
+      price: product.price,
+      collections: product.collections,
+      shopLoyalty,
+      customerLoyalty,
+      quantity,
+    });
   } catch (error) {
     console.error(error);
     return null;
@@ -183,3 +164,5 @@ export async function fetchProductLoyalty(
 
   return { price, collections };
 }
+
+export type { ProductPoints } from "../shared/points";

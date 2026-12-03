@@ -1,22 +1,17 @@
-import { parseGid } from "@shopify/hydrogen";
-
 import { CustomerNotAuthenticatedError } from "../errors";
 import { productPoints } from "../product";
 // Browser-safe route contract (action ids + response types). The server handler and the client
 // hooks share this single source of truth; see `shared/cartPoints`.
 import { CART_POINTS_ACTIONS as ACTIONS } from "../../shared/cartPoints";
+import * as Coupon from "../../shared/coupon";
+import { gidToId } from "../../shared/gid";
+import * as Points from "../../shared/points";
+import * as Redemption from "../../shared/redemption";
+import * as RedemptionError from "../../shared/redemption-error";
 
 import type { EasyPointsClient } from "../loyalty";
 import type { CalculatePointsResponse, RedeemPointsResponse } from "../../shared/cartPoints";
 import type { SelectedOptionInput } from "@shopify/hydrogen/storefront-api-types";
-
-/**
- * Cart attribute key that records the discount code applied by the most recent redemption. Lets
- * `UNDO_REDEEM` remove only the loyalty code (and `REDEEM_POINTS` replace a prior one) without
- * clobbering other discount codes the customer has on the cart. Leading underscore marks it private
- * to Shopify (hidden from the storefront).
- */
-export const LOYALTY_DISCOUNT_CODE_ATTRIBUTE = "_loyaltyDiscountCode";
 
 /** A cart line, narrowed to the fields the points actions read. */
 export interface CartLine {
@@ -73,7 +68,7 @@ export interface CreateCartPointsActionOptions {
  * - `CALCULATE_POINTS` → `{ pointsMap }` keyed by line id;
  * - `REDEEM_POINTS` → creates a coupon, merges its code into the cart's existing discount codes
  *   (replacing a prior loyalty code, preserving the rest), and records it in the
- *   {@link LOYALTY_DISCOUNT_CODE_ATTRIBUTE} cart attribute;
+ *   {@link Redemption.CODE_ATTRIBUTE} cart attribute;
  * - `UNDO_REDEEM` → removes only the tracked loyalty discount code, leaving other codes intact.
  *
  * @param options - See {@link CreateCartPointsActionOptions} (notably `lineFilter`).
@@ -85,17 +80,6 @@ export function createCartPointsAction(options: CreateCartPointsActionOptions = 
   /** Returns the cart's eligible lines (after `lineFilter`). */
   function eligibleLines(cart: CartData): CartLine[] {
     return (cart?.lines?.nodes ?? []).filter(lineFilter);
-  }
-
-  /** All discount codes currently on the cart, loyalty and otherwise. */
-  function existingDiscountCodes(cart: CartData): string[] {
-    return (cart?.discountCodes ?? []).map((dc) => dc.code);
-  }
-
-  /** The loyalty code recorded by the last redemption, or `null` if none is tracked. */
-  function trackedLoyaltyCode(cart: CartData): string | null {
-    const attr = (cart?.attributes ?? []).find((a) => a.key === LOYALTY_DISCOUNT_CODE_ATTRIBUTE);
-    return attr?.value || null;
   }
 
   /**
@@ -135,91 +119,44 @@ export function createCartPointsAction(options: CreateCartPointsActionOptions = 
     if (!loyalty) throw new CustomerNotAuthenticatedError();
 
     const points = Number(formData.get("points"));
-    if (!Number.isInteger(points) || points <= 0) {
-      return {
-        success: false,
-        error: { code: "invalid_points", message: "Points must be a positive integer" },
-        // Echo the attempted value, but coerce non-numeric input (NaN/Infinity) to 0 so we never
-        // return NaN (which serializes to null) to the client.
-        points: Number.isFinite(points) ? points : 0,
-      };
-    }
+    if (!Points.isValid(points)) return RedemptionError.invalidPoints();
 
     const cart = await context.cart.get();
-    const productIds = eligibleLines(cart).map((line) => parseGid(line.merchandise.product.id).id);
-
-    if (productIds.length === 0) {
-      return {
-        success: false,
-        error: { code: "empty_cart", message: "Cart has no eligible lines to redeem against" },
-        points,
-      };
-    }
+    const productIds = Redemption.eligibleProductIds(eligibleLines(cart));
+    if (productIds.length === 0) return RedemptionError.emptyCart();
 
     // The client returns an `ErrorResponse` for 4xx but throws on 5xx and network failures; catch
     // those so an easyPoints outage degrades to a graceful error instead of crashing the action.
-    const customerId = parseGid(loyalty.customerId).id;
-
     let resp: Awaited<ReturnType<typeof context.loyalty.api.createCoupon>>;
     try {
       resp = await context.loyalty.api.createCoupon({
-        productIds: Array.from(new Set(productIds)),
+        productIds,
         // The API validates `customer_id` as an integer (or email) and 422s on the raw GID.
-        customerId,
+        customerId: gidToId(loyalty.customerId),
         pointValue: points,
       });
     } catch (error) {
       console.error("[easyPoints] coupon creation failed:", error);
-      return {
-        success: false,
-        error: {
-          code: "loyalty_unavailable",
-          message: "The loyalty service is temporarily unavailable. Please try again later.",
-        },
-        points,
-      };
+      return RedemptionError.loyaltyUnavailable();
     }
 
-    if ("errors" in resp) {
-      const message = resp.errors?.length ? resp.errors.join(", ") : resp.title;
+    const result = Coupon.fromResponse(resp);
+    if (!result.ok) return result.error;
 
-      return {
-        success: false,
-        error: { code: "redemption_failed", message },
-        points,
-      };
-    }
+    const codes = (cart?.discountCodes ?? []).map((dc) => dc.code);
+    const applied = Redemption.appliedCode(cart?.attributes ?? []);
+    const discountCodes = Redemption.applyCoupon(codes, applied, result.coupon);
 
-    if ("data" in resp && resp.data?.code) {
-      const newCode = resp.data.code;
+    // Both writes run at once: the cart exists (the coupon covers its lines), so neither call hits
+    // the handler's lazy-create branch, and they write different cart fields.
+    await Promise.all([
+      context.cart.updateDiscountCodes(discountCodes),
+      context.cart.updateAttributes([
+        { key: Redemption.CODE_ATTRIBUTE, value: result.coupon.code },
+      ]),
+    ]);
 
-      // Merge our code into the cart's existing codes rather than replacing them — preserve any
-      // non-loyalty discount the customer applied, and drop a prior loyalty code so repeat
-      // redemptions don't stack. Record the applied code so UNDO_REDEEM can remove just this one.
-      const priorCode = trackedLoyaltyCode(cart);
-      const kept = existingDiscountCodes(cart).filter(
-        (code) => code !== priorCode && code !== newCode,
-      );
-
-      // Run both updates concurrently: a cart provably exists here (we created a coupon against
-      // its lines), so neither call hits the handler's lazy-create branch, and they write disjoint
-      // cart fields (discount codes vs. attributes), so there's no race to lose.
-      await Promise.all([
-        context.cart.updateDiscountCodes([...kept, newCode]),
-        context.cart.updateAttributes([{ key: LOYALTY_DISCOUNT_CODE_ATTRIBUTE, value: newCode }]),
-      ]);
-
-      return {
-        success: true,
-        points,
-      };
-    }
-
-    return {
-      success: false,
-      error: { code: "coupon_creation_failed", message: "Coupon could not be created" },
-      points,
-    };
+    return { success: true, points };
   }
 
   /**
@@ -228,13 +165,13 @@ export function createCartPointsAction(options: CreateCartPointsActionOptions = 
    */
   async function undoRedeem(context: ActionContext): Promise<null> {
     const cart = await context.cart.get();
-    const loyaltyCode = trackedLoyaltyCode(cart);
-
-    const kept = existingDiscountCodes(cart).filter((code) => code !== loyaltyCode);
+    const codes = (cart?.discountCodes ?? []).map((dc) => dc.code);
+    const applied = Redemption.appliedCode(cart?.attributes ?? []);
+    const discountCodes = Redemption.removeCode(codes, applied);
 
     await Promise.all([
-      context.cart.updateDiscountCodes(kept),
-      context.cart.updateAttributes([{ key: LOYALTY_DISCOUNT_CODE_ATTRIBUTE, value: "" }]),
+      context.cart.updateDiscountCodes(discountCodes),
+      context.cart.updateAttributes([{ key: Redemption.CODE_ATTRIBUTE, value: "" }]),
     ]);
     return null;
   }

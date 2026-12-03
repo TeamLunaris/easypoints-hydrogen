@@ -274,7 +274,6 @@ describe("REDEEM_POINTS", () => {
 
     expect(await redeem(action, context, "1.5")).toEqual({
       success: false,
-      points: 1.5,
       error: { code: "invalid_points", message: "Points must be a positive integer" },
     });
     expect(createCoupon).not.toHaveBeenCalled();
@@ -287,7 +286,6 @@ describe("REDEEM_POINTS", () => {
 
     expect(await redeem(action, context, "abc")).toEqual({
       success: false,
-      points: 0,
       error: { code: "invalid_points", message: "Points must be a positive integer" },
     });
     expect(createCoupon).not.toHaveBeenCalled();
@@ -303,12 +301,10 @@ describe("REDEEM_POINTS", () => {
     };
     expect(await redeem(action, context, "0")).toEqual({
       success: false,
-      points: 0,
       error: invalidPointsError,
     });
     expect(await redeem(action, context, "-5")).toEqual({
       success: false,
-      points: -5,
       error: invalidPointsError,
     });
     expect(createCoupon).not.toHaveBeenCalled();
@@ -321,7 +317,6 @@ describe("REDEEM_POINTS", () => {
 
     expect(await redeem(action, context, "100")).toEqual({
       success: false,
-      points: 100,
       error: { code: "empty_cart", message: "Cart has no eligible lines to redeem against" },
     });
     expect(createCoupon).not.toHaveBeenCalled();
@@ -334,7 +329,6 @@ describe("REDEEM_POINTS", () => {
 
     expect(await redeem(action, context, "100")).toEqual({
       success: false,
-      points: 100,
       error: { code: "empty_cart", message: "Cart has no eligible lines to redeem against" },
     });
     expect(createCoupon).not.toHaveBeenCalled();
@@ -352,7 +346,6 @@ describe("REDEEM_POINTS", () => {
 
     expect(await redeem(action, context, "100")).toEqual({
       success: false,
-      points: 100,
       error: { code: "redemption_failed", message: "too few points, blocked" },
     });
     expect(updateDiscountCodes).not.toHaveBeenCalled();
@@ -366,7 +359,6 @@ describe("REDEEM_POINTS", () => {
 
     expect(await redeem(action, context, "100")).toEqual({
       success: false,
-      points: 100,
       error: { code: "redemption_failed", message: "Unprocessable Entity" },
     });
   });
@@ -379,7 +371,6 @@ describe("REDEEM_POINTS", () => {
 
     expect(await redeem(action, context, "100")).toEqual({
       success: false,
-      points: 100,
       error: { code: "coupon_creation_failed", message: "Coupon could not be created" },
     });
     expect(updateDiscountCodes).not.toHaveBeenCalled();
@@ -391,7 +382,6 @@ describe("REDEEM_POINTS", () => {
 
     expect(await redeem(action, context, "100")).toEqual({
       success: false,
-      points: 100,
       error: { code: "coupon_creation_failed", message: "Coupon could not be created" },
     });
   });
@@ -410,7 +400,6 @@ describe("REDEEM_POINTS", () => {
 
     expect(await redeem(action, context, "100")).toEqual({
       success: false,
-      points: 100,
       error: {
         code: "loyalty_unavailable",
         message: "The loyalty service is temporarily unavailable. Please try again later.",
@@ -431,7 +420,6 @@ describe("REDEEM_POINTS", () => {
 
     expect(await redeem(action, context, "100")).toEqual({
       success: false,
-      points: 100,
       error: {
         code: "loyalty_unavailable",
         message: "The loyalty service is temporarily unavailable. Please try again later.",

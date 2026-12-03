@@ -176,7 +176,6 @@ describe("useCartRedemption", () => {
 
       mock.fetcher.data = {
         success: false,
-        points: 0,
         error: { code: "redemption_failed", message: "Coupon could not be created" },
       };
       act(() => rerender());
@@ -191,7 +190,7 @@ describe("useCartRedemption", () => {
     test("clears a prior error once a redeem succeeds", () => {
       const { result, rerender } = renderHook(() => useCartRedemption({ pointsBalance: 1000 }));
 
-      mock.fetcher.data = { success: false, points: 0, error: { message: "nope" } };
+      mock.fetcher.data = { success: false, error: { message: "nope" } };
       act(() => rerender());
       expect(result.current.result.error).not.toBe(null);
 
@@ -204,7 +203,7 @@ describe("useCartRedemption", () => {
     test("clears a previous error when a new submit starts", () => {
       const { result, rerender } = renderHook(() => useCartRedemption({ pointsBalance: 1000 }));
 
-      mock.fetcher.data = { success: false, points: 0, error: { message: "nope" } };
+      mock.fetcher.data = { success: false, error: { message: "nope" } };
       act(() => rerender());
       expect(result.current.result.error).not.toBe(null);
 

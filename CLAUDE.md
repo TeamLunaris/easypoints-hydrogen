@@ -34,6 +34,10 @@ vite-plugin-dts, vitest, or any `@teamlunaris/*` shared config.
   Entries: `index.ts` (isomorphic, browser-safe: types + `keysToCamel` + tier logic),
   `client.ts` (React hooks + provider, browser-safe), `server.ts` (holds token, server-only),
   `types.ts`. INVARIANT: neither `index.ts` nor `client.ts` may import from `./server`.
+- The points and redemption rules are pure modules in `src/shared/` with no Hydrogen import:
+  `Points` (value), `Redemption` (context), `Coupon` (struct), `RedemptionError` (responses).
+  Import them as namespaces (`import * as Redemption from ...`). Server code reads from Shopify,
+  calls them, and writes the result; a Hydrogen upgrade changes only that server code.
 - `examples/storefront` is a minimal Hydrogen consumer for local dev.
 
 ## Targets
