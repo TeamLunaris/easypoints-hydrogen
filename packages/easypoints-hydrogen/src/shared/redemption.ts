@@ -12,17 +12,20 @@ export const CODE_ATTRIBUTE = "_loyaltyDiscountCode";
 export function eligibleProductIds(
   lines: { merchandise: { product: { id: string } } }[],
 ): string[] {
-  return Array.from(new Set(lines.map((line) => gidToId(line.merchandise.product.id))));
+  const productIds = lines.map((line) => gidToId(line.merchandise.product.id));
+  return Array.from(new Set(productIds));
 }
 
 /** The code the last redemption applied to the cart, or `null`. */
 export function appliedCode(attributes: { key: string; value?: string | null }[]): string | null {
-  return attributes.find((a) => a.key === CODE_ATTRIBUTE)?.value || null;
+  const attribute = attributes.find((a) => a.key === CODE_ATTRIBUTE);
+  return attribute?.value || null;
 }
 
 /** The cart's discount codes with the coupon's code in place of the previously applied one. */
 export function applyCoupon(codes: string[], applied: string | null, coupon: Coupon): string[] {
-  return [...codes.filter((code) => code !== applied && code !== coupon.code), coupon.code];
+  const otherCodes = codes.filter((code) => code !== applied && code !== coupon.code);
+  return [...otherCodes, coupon.code];
 }
 
 /** The cart's discount codes without the applied loyalty code. */

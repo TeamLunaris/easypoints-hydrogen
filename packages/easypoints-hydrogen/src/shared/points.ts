@@ -51,10 +51,10 @@ export function forProduct({
   const rate = percentage / 100 + maxCollectionBonusRatio;
   const rawPoints = price * rate;
 
-  return {
-    totalPoints: Math.floor(rawPoints * quantity),
-    singlePoints: Math.floor(rawPoints),
-  };
+  const totalPoints = Math.floor(rawPoints * quantity);
+  const singlePoints = Math.floor(rawPoints);
+
+  return { totalPoints, singlePoints };
 }
 
 /** Whether `points` is an amount a customer can redeem: a positive integer. */

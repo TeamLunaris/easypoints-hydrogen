@@ -18,11 +18,13 @@ export function fromResponse(
 ): { ok: true; coupon: Coupon } | { ok: false; error: RedeemPointsResponse } {
   if ("errors" in response) {
     const message = response.errors?.length ? response.errors.join(", ") : response.title;
-    return { ok: false, error: RedemptionError.redemptionFailed(message) };
+    const error = RedemptionError.redemptionFailed(message);
+    return { ok: false, error };
   }
 
   if ("data" in response && response.data?.code) {
-    return { ok: true, coupon: { code: response.data.code } };
+    const coupon: Coupon = { code: response.data.code };
+    return { ok: true, coupon };
   }
 
   return { ok: false, error: RedemptionError.couponCreationFailed() };

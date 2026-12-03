@@ -145,11 +145,12 @@ export function createCartPointsAction(options: CreateCartPointsActionOptions = 
 
     const codes = (cart?.discountCodes ?? []).map((dc) => dc.code);
     const applied = Redemption.appliedCode(cart?.attributes ?? []);
+    const discountCodes = Redemption.applyCoupon(codes, applied, result.coupon);
 
     // Both writes run at once: the cart exists (the coupon covers its lines), so neither call hits
     // the handler's lazy-create branch, and they write different cart fields.
     await Promise.all([
-      context.cart.updateDiscountCodes(Redemption.applyCoupon(codes, applied, result.coupon)),
+      context.cart.updateDiscountCodes(discountCodes),
       context.cart.updateAttributes([
         { key: Redemption.CODE_ATTRIBUTE, value: result.coupon.code },
       ]),
@@ -166,9 +167,10 @@ export function createCartPointsAction(options: CreateCartPointsActionOptions = 
     const cart = await context.cart.get();
     const codes = (cart?.discountCodes ?? []).map((dc) => dc.code);
     const applied = Redemption.appliedCode(cart?.attributes ?? []);
+    const discountCodes = Redemption.removeCode(codes, applied);
 
     await Promise.all([
-      context.cart.updateDiscountCodes(Redemption.removeCode(codes, applied)),
+      context.cart.updateDiscountCodes(discountCodes),
       context.cart.updateAttributes([{ key: Redemption.CODE_ATTRIBUTE, value: "" }]),
     ]);
     return null;
