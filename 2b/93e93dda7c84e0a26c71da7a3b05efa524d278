@@ -1,0 +1,49 @@
+packages/easypoints-hydrogen/README.md
+  s_215cc342960208::t_377f2dca5d9613 55-56,66-67,71
+packages/easypoints-hydrogen/src/server/hydrogen.test.ts
+  s_215cc342960208::t_844825c31bf8e4 102
+  s_215cc342960208::t_73fea49e49ee56 100-101,103-124,126-128,130-136
+  s_215cc342960208::t_171737623bb01d 125
+  s_215cc342960208::t_4c51802afc920f 15
+  s_215cc342960208::t_dd4a7220c8008b 5-6
+  s_215cc342960208::t_9b09395edcb02a 129
+packages/easypoints-hydrogen/src/server/loyalty-customer.ts
+  s_215cc342960208::t_c21047b9aefeac 73-75
+  s_215cc342960208::t_d6141b61fe1427 15,17-22
+  s_215cc342960208::t_440017b6c50c92 58
+packages/easypoints-hydrogen/llms.txt
+  s_215cc342960208::t_2332932cbace7f 27
+packages/easypoints-hydrogen/src/server/loyalty-customer.test.ts
+  s_215cc342960208::t_25f530b8abc9d9 54-55,58,62,72
+packages/easypoints-hydrogen/AGENTS.md
+  s_215cc342960208::t_aeed3683bbd074 71
+  s_215cc342960208::t_5c4f4b33d53808 40-41,53-55,60
+docs/getting-started.md
+  s_215cc342960208::t_6875caad76aabd 24-25,35-36,41
+CLAUDE.md
+  s_215cc342960208::t_270f286b2bb258 11
+CHANGELOG.md
+  s_215cc342960208::t_8a9b250b6689c7 23
+  s_215cc342960208::t_ebbf047cf22029 14
+packages/easypoints-hydrogen/src/test-support/context.ts
+  s_215cc342960208::t_f10761ecd4a909 204,208,211
+packages/easypoints-hydrogen/src/server/loyalty.ts
+  s_215cc342960208::t_7e9ab5ebe2d140 212
+  s_215cc342960208::t_27611f33d839d0 201
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2b93e93dda7c84e0a26c71da7a3b05efa524d278",
+  "prompts": {},
+  "sessions": {
+    "s_215cc342960208": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "693423d5-dd71-41d8-b8c6-13e6d4dc4a91",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "NexPB <1289189+NexPB@users.noreply.github.com>"
+    }
+  }
+}
