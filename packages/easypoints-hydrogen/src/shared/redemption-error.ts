@@ -43,7 +43,7 @@ export function couponCreationFailed(): Failure {
   return failure("coupon_creation_failed", "Coupon could not be created");
 }
 
-/** `cart_update_failed`: the cart write failed after the coupon was created; a retry is safe. */
+/** `cart_update_failed`: a cart write failed. */
 export function cartUpdateFailed(): Failure {
   return failure("cart_update_failed", "The cart could not be updated. Please try again.");
 }

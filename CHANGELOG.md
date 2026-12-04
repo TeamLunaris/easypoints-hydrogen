@@ -31,8 +31,7 @@ Hydrogen 2026.10 only. Hydrogen 2026.4 and earlier stay on 0.1.x.
 - `useCartPoints` and `useCartRedemption` post with `fetch`. `isPending` replaces `isOptimistic`.
 - A redemption keeps the cart's other attributes.
 - A failed cart write answers `cart_update_failed`: in the body of a redemption, and as a `502`
-  for an undo. Both used to report success. A retry is safe, because easyPoints cancels the
-  previous coupon when it creates a new one.
+  for an undo. Both used to report success.
 - `RedeemPointsResponse` is `{success: true, points} | {success: false, error}`. A failed
   redemption no longer echoes the requested `points`, and always has an `error`.
 

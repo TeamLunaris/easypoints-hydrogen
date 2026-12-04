@@ -170,8 +170,7 @@ export function createCartPointsHandler(
     const applied = Redemption.appliedCode(cart.attributes);
     const discountCodes = Redemption.applyCoupon(codes, applied, result.coupon);
 
-    // A new coupon cancels the previous one, so a retry recovers from a failed write. Recording the
-    // code first lets that retry replace it.
+    // Record the code before it is applied, so the new code is never applied without a record.
     const updated =
       (await writeLoyaltyCode(cart, result.coupon.code)) &&
       (await writeDiscountCodes(cart, discountCodes));
