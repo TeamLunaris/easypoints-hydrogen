@@ -12,9 +12,9 @@ export const CART_POINTS_ACTIONS = {
 } as const;
 
 /**
- * Error returned by the redeem action. `code` is `invalid_points`, `no_points_balance`, `empty_cart`,
- * `redemption_failed`, `coupon_creation_failed` or `loyalty_unavailable` from the handler, and
- * `network_error` from the client hooks.
+ * Error returned by the redeem and undo actions. `code` is `invalid_points`, `no_points_balance`,
+ * `empty_cart`, `redemption_failed`, `coupon_creation_failed`, `loyalty_unavailable` or
+ * `cart_update_failed` from the handler, and `network_error` from the client hooks.
  */
 export interface PointsActionError {
   code?: string;

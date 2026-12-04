@@ -39,6 +39,8 @@ export interface StorefrontFixture {
   collections?: CollectionNode[];
   /** The cart the cart query returns; `null` makes it report no cart. */
   cart?: CartFixture | null;
+  /** A cart mutation that fails, with `userErrors` in its payload or with GraphQL `errors`. */
+  failingMutation?: { name: "discountCodes" | "attributes"; with: "userErrors" | "errors" };
 }
 
 export const CART_ID = "gid://shopify/Cart/c1";
@@ -53,9 +55,17 @@ export function makeStorefrontClient({
   currencyCode = "USD",
   collections = [],
   cart = {},
+  failingMutation,
 }: StorefrontFixture = {}) {
   const discountCodesUpdate = vi.fn((_codes: string[]) => {});
   const attributesUpdate = vi.fn((_attributes: { key: string; value: string }[]) => {});
+
+  const mutationResult = (name: "discountCodes" | "attributes", field: string) => {
+    if (failingMutation?.name !== name) return { data: { [field]: { userErrors: [] } } };
+    return failingMutation.with === "errors"
+      ? { data: null, errors: [{ message: "Throttled" }] }
+      : { data: { [field]: { userErrors: [{ message: "Invalid input" }] } } };
+  };
 
   const graphql = vi.fn(async (query: string, options?: { variables?: Record<string, never> }) => {
     const variables = options?.variables ?? {};
@@ -94,12 +104,12 @@ export function makeStorefrontClient({
 
     if (query.includes("cartDiscountCodesUpdate")) {
       discountCodesUpdate(variables.discountCodes);
-      return { data: { cartDiscountCodesUpdate: { userErrors: [] } } };
+      return mutationResult("discountCodes", "cartDiscountCodesUpdate");
     }
 
     if (query.includes("cartAttributesUpdate")) {
       attributesUpdate(variables.attributes);
-      return { data: { cartAttributesUpdate: { userErrors: [] } } };
+      return mutationResult("attributes", "cartAttributesUpdate");
     }
 
     throw new Error(`Unexpected query: ${query}`);

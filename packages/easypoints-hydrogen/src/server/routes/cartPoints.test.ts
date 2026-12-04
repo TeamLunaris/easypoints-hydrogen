@@ -33,6 +33,11 @@ function jsonData(result: Awaited<ReturnType<typeof run>>["result"]) {
   return result.type === "json" ? result.data : undefined;
 }
 
+const cartUpdateFailed = {
+  code: "cart_update_failed",
+  message: "The cart could not be updated. Please try again.",
+};
+
 const invalidAction = {
   type: "error",
   error: {
@@ -82,6 +87,41 @@ describe("UNDO_REDEEM", () => {
     );
 
     expect(discountCodesUpdate).toHaveBeenCalledWith(["PROMO20"]);
+  });
+
+  test("removes the discount code before it clears the tracked code", async () => {
+    const { discountCodesUpdate, attributesUpdate } = await run(
+      { action: ACTIONS.UNDO_REDEEM },
+      { cart: { attributes: [{ key: "_loyaltyDiscountCode", value: "DISCOUNT10" }] } },
+    );
+
+    const [removeCodes] = discountCodesUpdate.mock.invocationCallOrder;
+    const [clearAttribute] = attributesUpdate.mock.invocationCallOrder;
+    expect(removeCodes).toBeLessThan(clearAttribute!);
+  });
+
+  test.each(["userErrors", "errors"] as const)(
+    "answers 502 cart_update_failed and keeps the tracked code when removing it reports %s",
+    async (kind) => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      const { result, attributesUpdate } = await run(
+        { action: ACTIONS.UNDO_REDEEM },
+        { failingMutation: { name: "discountCodes", with: kind } },
+      );
+
+      expect(result).toEqual({ type: "error", status: 502, error: cartUpdateFailed });
+      expect(attributesUpdate).not.toHaveBeenCalled();
+    },
+  );
+
+  test("answers 502 cart_update_failed when clearing the tracked code fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { result } = await run(
+      { action: ACTIONS.UNDO_REDEEM },
+      { failingMutation: { name: "attributes", with: "userErrors" } },
+    );
+
+    expect(result).toEqual({ type: "error", status: 502, error: cartUpdateFailed });
   });
 
   test("without a cart resolves null and changes nothing", async () => {
@@ -153,6 +193,39 @@ describe("REDEEM_POINTS", () => {
       { key: "_loyaltyDiscountCode", value: "DISCOUNT10" },
     ]);
   });
+
+  test("records the code before it applies the discount codes", async () => {
+    const { discountCodesUpdate, attributesUpdate } = await run(redeem("100"));
+
+    const [recordCode] = attributesUpdate.mock.invocationCallOrder;
+    const [applyCodes] = discountCodesUpdate.mock.invocationCallOrder;
+    expect(recordCode).toBeLessThan(applyCodes!);
+  });
+
+  test.each(["userErrors", "errors"] as const)(
+    "answers cart_update_failed without applying the code when recording it reports %s",
+    async (kind) => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      const { result, discountCodesUpdate } = await run(redeem("100"), {
+        failingMutation: { name: "attributes", with: kind },
+      });
+
+      expect(jsonData(result)).toEqual({ success: false, error: cartUpdateFailed });
+      expect(discountCodesUpdate).not.toHaveBeenCalled();
+    },
+  );
+
+  test.each(["userErrors", "errors"] as const)(
+    "answers cart_update_failed when applying the discount codes reports %s",
+    async (kind) => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      const { result } = await run(redeem("100"), {
+        failingMutation: { name: "discountCodes", with: kind },
+      });
+
+      expect(jsonData(result)).toEqual({ success: false, error: cartUpdateFailed });
+    },
+  );
 
   test("keeps the cart's other attributes", async () => {
     const { attributesUpdate } = await run(redeem("100"), {
