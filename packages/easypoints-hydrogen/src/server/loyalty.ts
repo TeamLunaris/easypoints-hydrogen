@@ -229,9 +229,9 @@ export function createEasyPoints({
   }
 
   const context: Context = {
+    api: createApi({ token, endpoint }),
     storefrontClient,
     cache,
-    api: createApi({ token, endpoint }),
     customerAccount: customerAccount ?? null,
   };
 
