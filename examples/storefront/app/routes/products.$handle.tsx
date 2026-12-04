@@ -562,9 +562,8 @@ function VariantOptions({ product }: { product: ProductData }) {
                         : (event) => {
                             if (!isPlainActivation(event)) return;
                             registered.onClick();
-                            // onSelect has already navigated with the provider's replace
-                            // and revalidation settings. Letting Link navigate too would
-                            // refetch the loader that a resolved selection just skipped.
+                            // onSelect has already navigated. Letting Link navigate too would
+                            // run the loader a second time.
                             event.preventDefault();
                           }
                     }
@@ -825,11 +824,8 @@ export default function ProductRoute({ loaderData }: Route.ComponentProps) {
             new URLSearchParams(location.search),
           ),
         );
-        void navigate(url, {
-          replace: true,
-          preventScrollReset: true,
-          ...(result.status === "resolved" ? { defaultShouldRevalidate: false } : {}),
-        });
+        // Every selection runs the loader, because it computes the points for the selected options.
+        void navigate(url, { replace: true, preventScrollReset: true });
       }}
     >
       <ProductViewedTracker product={product} />
