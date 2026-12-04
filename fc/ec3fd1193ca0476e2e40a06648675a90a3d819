@@ -1,0 +1,23 @@
+CHANGELOG.md
+  s_d9a62c94e61651::t_6c76ef13aaac76 34
+packages/easypoints-hydrogen/src/shared/redemption-error.ts
+  s_d9a62c94e61651::t_9cc68405294e0b 46
+packages/easypoints-hydrogen/src/server/routes/cartPoints.ts
+  s_d9a62c94e61651::t_7fde8114037d7d 173
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "fcec3fd1193ca0476e2e40a06648675a90a3d819",
+  "prompts": {},
+  "sessions": {
+    "s_d9a62c94e61651": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c11f76a4-bf71-4386-b5d7-625da06b1d39",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "NexPB <1289189+NexPB@users.noreply.github.com>"
+    }
+  }
+}
