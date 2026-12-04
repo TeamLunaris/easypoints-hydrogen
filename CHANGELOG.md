@@ -24,6 +24,9 @@ Hydrogen 2026.10 only. Hydrogen 2026.4 and earlier stay on 0.1.x.
 - Customer loyalty reads use the 2026.10 Customer Account client and customer session
   (`customerAccount: {client, session, sessionManager, requestContext}`).
 - Storefront API caching is opt-in through `createEasyPoints({cache})`.
+- `PRODUCT_LOYALTY_QUERY` takes `$shopCountry` (default `US`) in place of `$country`, because the
+  2026.10 Storefront API client overwrites `$country` with the request's country. A storefront
+  that runs the query itself and passes `$country` must pass `$shopCountry`.
 - `useCartPoints` and `useCartRedemption` post with `fetch`. `isPending` replaces `isOptimistic`.
 - A redemption keeps the cart's other attributes.
 - `RedeemPointsResponse` is `{success: true, points} | {success: false, error}`. A failed
