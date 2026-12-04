@@ -1,0 +1,23 @@
+packages/easypoints-hydrogen/src/server/loyalty-customer.test.ts
+  s_215cc342960208::t_d29e69fcd03145 42-45,47,58,62,71
+packages/easypoints-hydrogen/src/server/loyalty-customer.ts
+  s_215cc342960208::t_570e32db7c1c5c 45,77-80,86
+packages/easypoints-hydrogen/src/shared/loyalty-schema.ts
+  s_215cc342960208::t_7b19977b60c1c9 40,62
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b701a017f6cd145bc375e8c3f0ea4ff48cf89cec",
+  "prompts": {},
+  "sessions": {
+    "s_215cc342960208": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "693423d5-dd71-41d8-b8c6-13e6d4dc4a91",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "NexPB <1289189+NexPB@users.noreply.github.com>"
+    }
+  }
+}
