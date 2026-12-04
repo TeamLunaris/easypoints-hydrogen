@@ -1,0 +1,20 @@
+examples/storefront/app/routes/products.$handle.tsx
+  s_215cc342960208::t_56410e36600139 827-828
+  s_215cc342960208::t_9aaa0d2cb14fd3 565-566
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e0e034ed0897509df947ca416dfff7b5dc8e8770",
+  "prompts": {},
+  "sessions": {
+    "s_215cc342960208": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "693423d5-dd71-41d8-b8c6-13e6d4dc4a91",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "NexPB <1289189+NexPB@users.noreply.github.com>"
+    }
+  }
+}
