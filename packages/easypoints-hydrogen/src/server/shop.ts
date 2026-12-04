@@ -5,8 +5,8 @@ import { ShopLoyaltyValueSchema } from "../shared/loyalty-schema";
 import { SHOP_LOYALTY_QUERY } from "./graphql";
 import { queryStorefront } from "./storefront";
 
+import type { Context } from "./context";
 import type { ShopLoyaltyValue } from "../types";
-import type { CachingStrategy, StorefrontClient } from "@shopify/hydrogen";
 
 /** Shape of the `ShopLoyalty` query result (no codegen, so typed explicitly). */
 interface ShopLoyaltyQueryResponse {
@@ -49,19 +49,15 @@ export function parseLoyaltyAttributes(
 }
 
 /**
- * Fetches and parses the shop's loyalty attributes.
+ * Fetches and parses the shop's loyalty attributes, with the context's cache strategy.
  *
- * @param storefrontClient - The Storefront API client for the request.
- * @param cache - The cache strategy for the query; omit it for an uncached query.
  * @returns The parsed {@link ShopLoyaltyValue}, or `null` when unavailable.
  */
-export async function fetchShopLoyalty(
-  storefrontClient: StorefrontClient,
-  cache?: CachingStrategy,
-): Promise<ShopLoyaltyValue | null> {
-  return parseLoyaltyAttributes(
-    await queryStorefront<ShopLoyaltyQueryResponse>(storefrontClient, SHOP_LOYALTY_QUERY, {
-      cache,
-    }),
+export async function fetchShopLoyalty(context: Context): Promise<ShopLoyaltyValue | null> {
+  const response = await queryStorefront<ShopLoyaltyQueryResponse>(
+    context.storefrontClient,
+    SHOP_LOYALTY_QUERY,
+    { cache: context.cache },
   );
+  return parseLoyaltyAttributes(response);
 }

@@ -5,13 +5,14 @@ import { CreateCouponResponseSchema, ErrorResponseSchema } from "../shared/loyal
 
 import { getHeaders, getUrl } from "./client";
 import { EasyPointsClientError } from "./errors";
-import { queryCustomerLoyalty } from "./loyalty-customer";
+import * as Customer from "./loyalty-customer";
 import { productPoints } from "./product";
 import { createCartPointsHandler } from "./routes/cartPoints";
 import { fetchShopLoyalty } from "./shop";
 
 import type { LoyaltyClientConfig } from "./client";
-import type { CustomerAccountOptions, CustomerLoyaltyLookup } from "./loyalty-customer";
+import type { Context } from "./context";
+import type { CustomerAccountOptions } from "./loyalty-customer";
 import type { ProductPoints, ProductPointsArgs } from "./product";
 import type { CartPointsHandler, CartPointsOptions } from "./routes/cartPoints";
 import type {
@@ -227,27 +228,18 @@ export function createEasyPoints({
     console.warn("[easyPoints] Missing EASY_POINTS_API_TOKEN; requests will be unauthenticated.");
   }
 
-  let lookup: Promise<CustomerLoyaltyLookup> | undefined;
-  const lookupCustomerLoyalty = () =>
-    (lookup ??= customerAccount
-      ? queryCustomerLoyalty(customerAccount)
-      : Promise.resolve({ status: "guest" }));
-  const getCustomerLoyalty = async () => {
-    const result = await lookupCustomerLoyalty();
-    return result.status === "customer" ? result.loyalty : null;
-  };
-
-  const services: EasyPointsServices = {
+  const context: Context = {
+    storefrontClient,
+    cache,
     api: createApi({ token, endpoint }),
-    getCustomerLoyalty,
-    getShopLoyalty: () => fetchShopLoyalty(storefrontClient, cache),
-    productPoints: (args) => productPoints({ storefrontClient, cache, getCustomerLoyalty }, args),
+    customerAccount: customerAccount ?? null,
   };
 
   return {
-    ...services,
-    handlers: {
-      cartPoints: createCartPointsHandler({ ...services, lookupCustomerLoyalty }, cartPoints),
-    },
+    api: context.api,
+    getCustomerLoyalty: () => Customer.fetchLoyalty(context),
+    getShopLoyalty: () => fetchShopLoyalty(context),
+    productPoints: (args) => productPoints(context, args),
+    handlers: { cartPoints: createCartPointsHandler(context, cartPoints) },
   };
 }

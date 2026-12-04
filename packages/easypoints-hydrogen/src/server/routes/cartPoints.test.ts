@@ -21,8 +21,8 @@ async function run(
   options: { lineFilter?: (line: CartLine) => boolean } = {},
 ) {
   const setup = makeHandlerContext(fields, { shopLoyalty: shopValue(5), ...fixture });
-  const handler = createCartPointsHandler(setup.services, options);
-  const result = await handler(setup.context);
+  const handler = createCartPointsHandler(setup.context, options);
+  const result = await handler(setup.route);
 
   return { ...setup, result };
 }
@@ -43,8 +43,8 @@ const invalidAction = {
 
 describe("handler", () => {
   test("serves POST /api/cart/points", () => {
-    const { services } = makeHandlerContext({});
-    const handler = createCartPointsHandler(services);
+    const { context } = makeHandlerContext({});
+    const handler = createCartPointsHandler(context);
 
     expect([handler.pathname, handler.method]).toEqual(["/api/cart/points", "POST"]);
   });

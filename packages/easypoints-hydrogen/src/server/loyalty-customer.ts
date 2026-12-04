@@ -4,6 +4,7 @@ import { parseCustomerLoyalty } from "../shared/customer-loyalty";
 
 import { CUSTOMER_LOYALTY_QUERY } from "./graphql";
 
+import type { Context } from "./context";
 import type { CustomerLoyaltyMetafield } from "../types";
 import type { ShopifyRequestContext } from "@shopify/hydrogen";
 import type {
@@ -74,4 +75,28 @@ export async function queryCustomerLoyalty({
     console.error("Error fetching customer loyalty:", error);
     return { status: "unavailable" };
   }
+}
+
+// Keyed by the request's context, so each request queries once and nothing outlives the request.
+const lookups = new WeakMap<Context, Promise<CustomerLoyaltyLookup>>();
+
+/**
+ * The request's customer: a guest, a failed query, or the customer with their loyalty metafield.
+ * Queries the Customer Account API at most once per context, and never throws.
+ */
+export function lookup(context: Context): Promise<CustomerLoyaltyLookup> {
+  let result = lookups.get(context);
+  if (!result) {
+    result = context.customerAccount
+      ? queryCustomerLoyalty(context.customerAccount)
+      : Promise.resolve({ status: "guest" });
+    lookups.set(context, result);
+  }
+  return result;
+}
+
+/** The logged-in customer's loyalty metafield, or `null` for a guest and on any failure. */
+export async function fetchLoyalty(context: Context): Promise<CustomerLoyaltyMetafield | null> {
+  const result = await lookup(context);
+  return result.status === "customer" ? result.loyalty : null;
 }

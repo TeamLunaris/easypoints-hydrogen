@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 
+import * as Customer from "./loyalty-customer";
 import { queryCustomerLoyalty } from "./loyalty-customer";
 
-import { makeCustomerAccount } from "../test-support/context";
+import { makeContext, makeCustomerAccount } from "../test-support/context";
+import { loyaltyMetafield } from "../test-support/fixtures/loyalty";
 
 /** A complete (snake_case) metafield value as the API returns it. */
 const METAFIELD_VALUE = JSON.stringify({
@@ -164,5 +166,41 @@ describe("queryCustomerLoyalty", () => {
 
     expect(result).toEqual({ status: "unavailable" });
     expect(errorSpy).toHaveBeenCalled();
+  });
+});
+
+describe("Customer.lookup", () => {
+  test("answers guest without a customer account", async () => {
+    const { context } = makeContext({ customerLoyalty: null });
+
+    expect(await Customer.lookup(context)).toEqual({ status: "guest" });
+  });
+
+  test("queries the Customer Account API once per context", async () => {
+    const { customerAccount, graphql } = makeCustomerAccount({});
+    const first = { ...makeContext().context, customerAccount };
+    const second = { ...first };
+
+    await Promise.all([Customer.lookup(first), Customer.lookup(first)]);
+    expect(graphql).toHaveBeenCalledTimes(1);
+
+    await Customer.lookup(second);
+    expect(graphql).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("Customer.fetchLoyalty", () => {
+  test("returns the customer's loyalty metafield", async () => {
+    const loyalty = loyaltyMetafield();
+    const { context } = makeContext({ customerLoyalty: loyalty });
+
+    expect(await Customer.fetchLoyalty(context)).toEqual(loyalty);
+  });
+
+  test("returns null when the query fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { context } = makeContext({ customerLookup: { status: "unavailable" } });
+
+    expect(await Customer.fetchLoyalty(context)).toBe(null);
   });
 });
