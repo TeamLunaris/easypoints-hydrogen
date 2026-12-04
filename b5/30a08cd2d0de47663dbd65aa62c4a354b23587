@@ -1,0 +1,21 @@
+packages/easypoints-hydrogen/src/server/context.ts
+  s_215cc342960208::t_2fe909b25195f9 7-8
+packages/easypoints-hydrogen/src/server/loyalty.ts
+  s_215cc342960208::t_03ea02d2b312fb 232
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b530a08cd2d0de47663dbd65aa62c4a354b23587",
+  "prompts": {},
+  "sessions": {
+    "s_215cc342960208": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "693423d5-dd71-41d8-b8c6-13e6d4dc4a91",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "NexPB <1289189+NexPB@users.noreply.github.com>"
+    }
+  }
+}
