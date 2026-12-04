@@ -1,0 +1,22 @@
+CHANGELOG.md
+  s_d9a62c94e61651::t_78060798f15c16 49
+  s_d9a62c94e61651::t_4510d722f5ae64 14
+  s_d9a62c94e61651::t_1075d90bb7d104 40-41
+  s_d9a62c94e61651::t_c1458b2a301eea 48
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "917b66125a85a995e6f6e79f022d1a641f1bad22",
+  "prompts": {},
+  "sessions": {
+    "s_d9a62c94e61651": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c11f76a4-bf71-4386-b5d7-625da06b1d39",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "NexPB <1289189+NexPB@users.noreply.github.com>"
+    }
+  }
+}
