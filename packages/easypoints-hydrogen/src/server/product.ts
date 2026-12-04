@@ -118,11 +118,11 @@ interface ProductLoyaltyQueryData {
   } | null;
 }
 
-/** Options for {@link fetchProductLoyalty}; `priceCountry`/`firstCollections` mirror the query defaults. */
+/** Options for {@link fetchProductLoyalty}; `shopCountry`/`firstCollections` mirror the query defaults. */
 interface FetchProductLoyaltyOptions {
   handle: string;
   selectedOptions: SelectedOptionInput[];
-  priceCountry?: CountryCode;
+  shopCountry?: CountryCode;
   firstCollections?: number;
   cache?: CachingStrategy;
 }
@@ -131,7 +131,7 @@ interface FetchProductLoyaltyOptions {
  * Fetches a product's price and its collections' bonus-point metafields.
  *
  * @param storefrontClient - The Storefront API client for the request.
- * @param options - The product handle, selected options, optional `priceCountry` (default `US`)
+ * @param options - The product handle, selected options, optional `shopCountry` (default `US`)
  *   / `firstCollections` (default `10`), and the cache strategy (default: uncached).
  * @returns `{ price, collections }` (`price` is in the currency's smallest unit and may be `null`
  *   when the variant has no parseable amount), or `null` when the product is not found or the
@@ -142,7 +142,7 @@ export async function fetchProductLoyalty(
   {
     handle,
     selectedOptions,
-    priceCountry = "US",
+    shopCountry = "US",
     firstCollections = 10,
     cache,
   }: FetchProductLoyaltyOptions,
@@ -150,7 +150,7 @@ export async function fetchProductLoyalty(
   const data = await queryStorefront<ProductLoyaltyQueryData>(
     storefrontClient,
     PRODUCT_LOYALTY_QUERY,
-    { variables: { handle, selectedOptions, priceCountry, firstCollections }, cache },
+    { variables: { handle, selectedOptions, shopCountry, firstCollections }, cache },
   );
   const product = data?.product;
   if (!product) return null;

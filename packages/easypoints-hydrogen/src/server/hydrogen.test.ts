@@ -46,7 +46,7 @@ async function postCartPoints(
 }
 
 describe("on Hydrogen 2026.10", () => {
-  test("prices product points in the US market, not the request's country", async () => {
+  test("prices product points in the shop's country (US), not the request's country", async () => {
     const { storefrontClient, sent } = makeHydrogenClient(
       new Request("https://shop.example/products/a"),
     );
@@ -56,7 +56,7 @@ describe("on Hydrogen 2026.10", () => {
 
     expect(points).toEqual({ totalPoints: 50, singlePoints: 50 });
     const product = sent.find((body) => body.query.includes("ProductLoyalty"));
-    expect(product?.variables).toMatchObject({ handle: "a-product", priceCountry: "US" });
+    expect(product?.variables).toMatchObject({ handle: "a-product", shopCountry: "US" });
   });
 
   test("runs uncached queries when createEasyPoints has no cache", async () => {

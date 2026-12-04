@@ -69,7 +69,7 @@ export const COLLECTIONS_LOYALTY_FRAGMENT = `#graphql
  *
  * @param handle - The handle of the product
  * @param selectedOptions - The selected options of the product
- * @param priceCountry - The market to price the product in (defaults to US)
+ * @param shopCountry - The shop's country, whose prices earn points (defaults to US)
  * @param firstCollections - The number of collections to return (defaults to 10)
  */
 export const PRODUCT_LOYALTY_QUERY = `#graphql
@@ -77,9 +77,9 @@ export const PRODUCT_LOYALTY_QUERY = `#graphql
     $handle: String!
     $selectedOptions: [SelectedOptionInput!]!,
     # The Storefront API client overwrites a variable named $country with the request's country.
-    $priceCountry: CountryCode = US,
+    $shopCountry: CountryCode = US,
     $firstCollections: Int = 10
-  ) @inContext(country: $priceCountry) {
+  ) @inContext(country: $shopCountry) {
     product(handle: $handle) {
       id
       selectedOrFirstAvailableVariant(selectedOptions: $selectedOptions) {
