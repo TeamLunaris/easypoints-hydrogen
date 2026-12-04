@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 
 import * as Customer from "./loyalty-customer";
-import { queryCustomerLoyalty } from "./loyalty-customer";
 
 import { makeContext, makeCustomerAccount } from "../test-support/context";
 import { loyaltyMetafield } from "../test-support/fixtures/loyalty";
@@ -40,8 +39,12 @@ const METAFIELD_VALUE = JSON.stringify({
 
 type CustomerAccountFixture = Parameters<typeof makeCustomerAccount>[0];
 
+/** Looks up the customer with a new context, so no earlier lookup is memoized. */
+const lookupWith = (customerAccount: ReturnType<typeof makeCustomerAccount>["customerAccount"]) =>
+  Customer.lookup({ ...makeContext().context, customerAccount });
+
 const query = (fixture: CustomerAccountFixture) =>
-  queryCustomerLoyalty(makeCustomerAccount(fixture).customerAccount);
+  lookupWith(makeCustomerAccount(fixture).customerAccount);
 
 const loggedInWith = (loyalty: { value: string | null } | null) =>
   query({
@@ -52,11 +55,11 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("queryCustomerLoyalty", () => {
+describe("Customer.lookup", () => {
   test("answers guest without a query when the session has no access token", async () => {
     const { customerAccount, graphql } = makeCustomerAccount({ accessToken: "" });
 
-    expect(await queryCustomerLoyalty(customerAccount)).toEqual({ status: "guest" });
+    expect(await lookupWith(customerAccount)).toEqual({ status: "guest" });
     expect(graphql).not.toHaveBeenCalled();
   });
 
@@ -65,7 +68,7 @@ describe("queryCustomerLoyalty", () => {
       accessToken: "shcat_1",
     });
 
-    await queryCustomerLoyalty(customerAccount);
+    await lookupWith(customerAccount);
 
     expect(getAccessToken).toHaveBeenCalledWith(
       customerAccount.sessionManager,
@@ -167,9 +170,7 @@ describe("queryCustomerLoyalty", () => {
     expect(result).toEqual({ status: "unavailable" });
     expect(errorSpy).toHaveBeenCalled();
   });
-});
 
-describe("Customer.lookup", () => {
   test("answers guest without a customer account", async () => {
     const { context } = makeContext({ customerLoyalty: null });
 

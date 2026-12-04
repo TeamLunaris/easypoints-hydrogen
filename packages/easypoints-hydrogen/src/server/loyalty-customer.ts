@@ -42,16 +42,7 @@ export type CustomerLoyaltyLookup =
   | { status: "unavailable" }
   | { status: "customer"; loyalty: CustomerLoyaltyMetafield | null };
 
-/**
- * Fetches and normalizes the logged-in customer's loyalty metafield.
- *
- * Never throws. Answers `guest` when the session holds no usable access token or the query returns
- * no customer, and `unavailable` when the query reports GraphQL errors or throws (logged to
- * `console.error`). A metafield that is absent, empty or fails validation gives `loyalty: null`.
- *
- * @param customerAccount - The request's Customer Account client, session, storage and context.
- */
-export async function queryCustomerLoyalty({
+async function queryLoyalty({
   client,
   session,
   sessionManager,
@@ -83,12 +74,16 @@ const lookups = new WeakMap<Context, Promise<CustomerLoyaltyLookup>>();
 /**
  * The request's customer: a guest, a failed query, or the customer with their loyalty metafield.
  * Queries the Customer Account API at most once per context, and never throws.
+ *
+ * `guest`: no customer account, no access token, or no customer in the response.
+ * `unavailable`: the query reports GraphQL errors or throws (logged to `console.error`).
+ * `customer`: `loyalty` is `null` when the metafield is absent, empty or invalid.
  */
 export function lookup(context: Context): Promise<CustomerLoyaltyLookup> {
   let result = lookups.get(context);
   if (!result) {
     result = context.customerAccount
-      ? queryCustomerLoyalty(context.customerAccount)
+      ? queryLoyalty(context.customerAccount)
       : Promise.resolve({ status: "guest" });
     lookups.set(context, result);
   }
