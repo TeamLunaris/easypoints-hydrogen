@@ -45,10 +45,10 @@ Hydrogen 2026.10 only. Hydrogen 2026.4 and earlier stay on 0.1.x.
   `CustomerNotAuthenticatedError`.
 - `FETCHER_REDEMPTION_KEY` and the `route` option on `EasyPointsProvider` and the hooks.
 
-## [0.1.0-rc.1]
+## [0.1.0] - 2026-07-13
 
-Initial release candidate: the easyPoints loyalty integration extracted into a standalone,
-publishable library.
+Initial release: the easyPoints loyalty integration extracted into a standalone, publishable
+library.
 
 ### Added
 
@@ -64,5 +64,5 @@ publishable library.
   (`getCurrentTier`, `getNextTier`, `getMaintenanceTier`, `getProgressTier`), the cart-points route
   contract, and Valibot-backed domain types.
 
-[Unreleased]: https://github.com/TeamLunaris/easypoints-hydrogen/compare/v0.1.0-rc.1...HEAD
-[0.1.0-rc.1]: https://github.com/TeamLunaris/easypoints-hydrogen/releases/tag/v0.1.0-rc.1
+[Unreleased]: https://github.com/TeamLunaris/easypoints-hydrogen/compare/0.1.0...HEAD
+[0.1.0]: https://github.com/TeamLunaris/easypoints-hydrogen/releases/tag/0.1.0
