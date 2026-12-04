@@ -11,6 +11,7 @@ Hydrogen 2026.10 only. Hydrogen 2026.4 and earlier stay on 0.1.x.
 
 ### Changed
 
+- The `@shopify/hydrogen` peer dependency is `^2026.10.0`.
 - **`createEasyPoints({token, storefrontClient, customerAccount})`** replaces
   `createEasyPointsClient(...).init(...)`. It is created per request and returns `handlers` for
   `handleShopifyRoutes`, plus `productPoints(args)`, `getCustomerLoyalty()`, `getShopLoyalty()`
@@ -36,13 +37,16 @@ Hydrogen 2026.10 only. Hydrogen 2026.4 and earlier stay on 0.1.x.
 
 - `useCartRedemption({onCartChange})` and `CartRedemption`'s `onCartChange`, called after a redeem
   or undo changed the cart, to refresh the cart store.
+- The `network_error` code in `useCartRedemption`'s `result.error`, when the request fails or the
+  answer is not JSON.
 
 ### Removed
 
 - The `react-router` peer dependency.
 - `createEasyPointsClient`, `createCartPointsAction`, the free `productPoints`,
   `queryCustomerLoyalty` and `fetchShopLoyalty` functions, `ContextError` and
-  `CustomerNotAuthenticatedError`.
+  `CustomerNotAuthenticatedError`, and the `Context`, `CreateEasyPointsClientParams` and
+  `EasyPointsClient` types.
 - `FETCHER_REDEMPTION_KEY` and the `route` option on `EasyPointsProvider` and the hooks.
 
 ## [0.1.0] - 2026-07-13
