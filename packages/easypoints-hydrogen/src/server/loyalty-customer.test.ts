@@ -40,7 +40,7 @@ const METAFIELD_VALUE = JSON.stringify({
 type CustomerAccountFixture = Parameters<typeof makeCustomerAccount>[0];
 
 /** Looks up the customer with a new context, so no earlier lookup is memoized. */
-const lookupWith = (customerAccount: ReturnType<typeof makeCustomerAccount>["customerAccount"]) =>
+const lookupWith = (customerAccount: Customer.CustomerAccountOptions) =>
   Customer.lookup({ ...makeContext().context, customerAccount });
 
 const query = (fixture: CustomerAccountFixture) =>
