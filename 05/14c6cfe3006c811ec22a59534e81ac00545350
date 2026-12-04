@@ -1,0 +1,29 @@
+CHANGELOG.md
+  s_215cc342960208::t_79be3cd1965954 33-35
+packages/easypoints-hydrogen/src/server/routes/cartPoints.test.ts
+  s_215cc342960208::t_8e1645456d5ae4 36-40,92-126,197-229
+packages/easypoints-hydrogen/src/server/routes/cartPoints.ts
+  s_215cc342960208::t_8c7a171a09f263 73-74,89-90,101-111,118-122,173-179,184,190-193,217-223
+packages/easypoints-hydrogen/src/shared/cartPoints.ts
+  s_215cc342960208::t_062d347951990e 15-17
+packages/easypoints-hydrogen/src/shared/redemption-error.ts
+  s_215cc342960208::t_402be86c54af9e 3,5-8,14,19,24,29,37,42,45-49
+packages/easypoints-hydrogen/src/test-support/context.ts
+  s_215cc342960208::t_a3d813ca2ca7a5 42-43,58,63-69,107,112
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0514c6cfe3006c811ec22a59534e81ac00545350",
+  "prompts": {},
+  "sessions": {
+    "s_215cc342960208": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "693423d5-dd71-41d8-b8c6-13e6d4dc4a91",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "NexPB <1289189+NexPB@users.noreply.github.com>"
+    }
+  }
+}
