@@ -1,0 +1,23 @@
+packages/easypoints-hydrogen/src/server/graphql.ts
+  s_215cc342960208::t_84818f657be03b 72,80,82
+packages/easypoints-hydrogen/src/server/hydrogen.test.ts
+  s_215cc342960208::t_bfeafec2ab3e23 49,59
+packages/easypoints-hydrogen/src/server/product.ts
+  s_215cc342960208::t_8ec3dffc09696b 121,125,134,145,153
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "21aaaa5fd4ff466396d9660e5e3d76aafd017bb3",
+  "prompts": {},
+  "sessions": {
+    "s_215cc342960208": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "693423d5-dd71-41d8-b8c6-13e6d4dc4a91",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "NexPB <1289189+NexPB@users.noreply.github.com>"
+    }
+  }
+}
