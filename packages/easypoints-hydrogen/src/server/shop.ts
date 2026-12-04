@@ -3,9 +3,10 @@ import * as v from "valibot";
 import { ShopLoyaltyValueSchema } from "../shared/loyalty-schema";
 
 import { SHOP_LOYALTY_QUERY } from "./graphql";
+import { queryStorefront } from "./storefront";
 
+import type { Context } from "./context";
 import type { ShopLoyaltyValue } from "../types";
-import type { Storefront } from "@shopify/hydrogen";
 
 /** Shape of the `ShopLoyalty` query result (no codegen, so typed explicitly). */
 interface ShopLoyaltyQueryResponse {
@@ -15,28 +16,16 @@ interface ShopLoyaltyQueryResponse {
 }
 
 /**
- * Runs the {@link SHOP_LOYALTY_QUERY} against the Storefront API with a long cache.
- *
- * @param storefront - The Hydrogen storefront client.
- * @returns The raw query response (the metafield value is still a JSON string).
- */
-export function queryLoyaltyAttributes(storefront: Storefront) {
-  return storefront.query<ShopLoyaltyQueryResponse>(SHOP_LOYALTY_QUERY, {
-    cache: storefront.CacheLong(),
-  });
-}
-
-/**
  * Parses the shop loyalty metafield. The metafield value is always a string from GraphQL.
  *
- * @param response - The {@link queryLoyaltyAttributes} result.
- * @returns The parsed {@link ShopLoyaltyValue}, or `null` when the metafield is absent, empty, not
- *   valid JSON, or fails schema validation.
+ * @param response - The {@link SHOP_LOYALTY_QUERY} data.
+ * @returns The parsed {@link ShopLoyaltyValue}, or `null` when the response or metafield is absent,
+ *   empty, not valid JSON, or fails schema validation.
  */
-export function parseLoyaltyAttributes({
-  shop,
-}: ShopLoyaltyQueryResponse): ShopLoyaltyValue | null {
-  const raw = shop.loyalty?.value;
+export function parseLoyaltyAttributes(
+  response: ShopLoyaltyQueryResponse | null,
+): ShopLoyaltyValue | null {
+  const raw = response?.shop.loyalty?.value;
   if (!raw || raw === "") {
     return null;
   }
@@ -60,13 +49,15 @@ export function parseLoyaltyAttributes({
 }
 
 /**
- * Fetches and parses the shop's loyalty attributes.
+ * Fetches and parses the shop's loyalty attributes, with the context's cache strategy.
  *
- * @param storefront - The Hydrogen storefront client.
  * @returns The parsed {@link ShopLoyaltyValue}, or `null` when unavailable.
  */
-export async function fetchShopLoyalty(storefront: Storefront): Promise<ShopLoyaltyValue | null> {
-  const loyalty = await queryLoyaltyAttributes(storefront);
-
-  return parseLoyaltyAttributes(loyalty);
+export async function fetchShopLoyalty(context: Context): Promise<ShopLoyaltyValue | null> {
+  const response = await queryStorefront<ShopLoyaltyQueryResponse>(
+    context.storefrontClient,
+    SHOP_LOYALTY_QUERY,
+    { cache: context.cache },
+  );
+  return parseLoyaltyAttributes(response);
 }

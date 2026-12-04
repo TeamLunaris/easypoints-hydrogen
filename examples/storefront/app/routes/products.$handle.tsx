@@ -10,10 +10,11 @@ import {
 } from "@shopify/hydrogen";
 import { ProductView, ShopPayButton } from "@shopify/hydrogen/react";
 import { useEffect, useMemo, useState, type MouseEvent } from "react";
-import { Link, useLocation, useNavigate } from "react-router";
+import { Link, useLoaderData, useLocation, useNavigate } from "react-router";
 
 import { ProductCard, PRODUCT_CARD_FRAGMENT } from "~/components/ProductCard";
 import { openCartDrawer } from "~/lib/cart-drawer";
+import { easyPointsContext } from "~/lib/easy-points";
 import { formatPrice, salePercent } from "~/lib/money";
 import { ProductProvider, useProductForm } from "~/lib/product";
 import { storefrontClientContext } from "~/lib/storefront";
@@ -166,7 +167,10 @@ export const loader = withStorefrontRateLimit(
 
     if (!data?.product) throw new Response("Not Found", { status: 404 });
 
+    const points = await context.get(easyPointsContext).productPoints({ handle, selectedOptions });
+
     return {
+      points,
       product: data.product,
       relatedProducts: data.products.nodes
         .filter((product) => product.handle !== data.product?.handle)
@@ -391,6 +395,17 @@ function PriceBlock({
   );
 }
 
+function ProductPoints() {
+  const { points } = useLoaderData<typeof loader>();
+  if (!points) return null;
+
+  return (
+    <p className="text-on-surface-secondary mt-1 text-sm" data-product-points>
+      Earn {points.singlePoints} points
+    </p>
+  );
+}
+
 function InventoryHint({ selectedVariant }: { selectedVariant: ProductVariant | null }) {
   if (!selectedVariant) return null;
   if (!selectedVariant.availableForSale) {
@@ -547,9 +562,8 @@ function VariantOptions({ product }: { product: ProductData }) {
                         : (event) => {
                             if (!isPlainActivation(event)) return;
                             registered.onClick();
-                            // onSelect has already navigated with the provider's replace
-                            // and revalidation settings. Letting Link navigate too would
-                            // refetch the loader that a resolved selection just skipped.
+                            // onSelect has already navigated. Letting Link navigate too would
+                            // run the loader a second time.
                             event.preventDefault();
                           }
                     }
@@ -705,6 +719,7 @@ function ProductInfo({
         ) : null}
         <h1 className="type-display text-on-surface">{product.title}</h1>
         <PriceBlock product={product} selectedVariant={selectedVariant} />
+        <ProductPoints />
         <InventoryHint selectedVariant={selectedVariant} />
       </div>
 
@@ -809,11 +824,8 @@ export default function ProductRoute({ loaderData }: Route.ComponentProps) {
             new URLSearchParams(location.search),
           ),
         );
-        void navigate(url, {
-          replace: true,
-          preventScrollReset: true,
-          ...(result.status === "resolved" ? { defaultShouldRevalidate: false } : {}),
-        });
+        // Every selection runs the loader, because it computes the points for the selected options.
+        void navigate(url, { replace: true, preventScrollReset: true });
       }}
     >
       <ProductViewedTracker product={product} />

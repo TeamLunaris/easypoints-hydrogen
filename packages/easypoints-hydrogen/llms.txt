@@ -1,32 +1,32 @@
 # @teamlunaris/easypoints-hydrogen
 
 > Headless React building blocks and a server-side client that integrate the easyPoints loyalty
-> program into Shopify Hydrogen storefronts. Server code holds a Bearer API token and runs in
-> Hydrogen loaders/actions; React hooks and unstyled render-prop components surface loyalty data in
+> program into Shopify Hydrogen storefronts. Server code holds a Bearer API token and serves a
+> Hydrogen handler group; React hooks and unstyled render-prop components surface loyalty data in
 > the browser. Types are validated with Valibot at the trust boundary.
 
 Import from the entry point that matches the environment. `/server` is server-only and throws in the
 browser (it holds `EASY_POINTS_API_TOKEN`). The root and `/client` entries are browser-safe.
-Requires Hydrogen 2026.x, React Router 7.12+, React 19, Node ≥ 22.13.
+Requires Hydrogen 2026.10, React 18.3 or 19, Node ≥ 22.13. No router dependency.
 
 ## Guides
 
-- [Package README](./README.md): install, entry points, and a four-step quickstart.
-- [Example storefront](https://github.com/TeamLunaris/easypoints-hydrogen/tree/main/examples/storefront): a complete Hydrogen app wiring every entry point.
+- [Package README](./README.md): install, entry points, and a three-step quickstart.
+- [Getting started](https://github.com/TeamLunaris/easypoints-hydrogen/blob/main/docs/getting-started.md): the full Hydrogen 2026.10 integration.
 - [Changelog](https://github.com/TeamLunaris/easypoints-hydrogen/blob/main/CHANGELOG.md): release notes.
 
 ## Entry points
 
 - `@teamlunaris/easypoints-hydrogen` (browser-safe): domain types, tier logic, and headless render-prop components.
 - `@teamlunaris/easypoints-hydrogen/client` (browser-safe): React hooks + `EasyPointsProvider`.
-- `@teamlunaris/easypoints-hydrogen/server` (server-only): loyalty client, cart-points route action, GraphQL queries/fragments.
+- `@teamlunaris/easypoints-hydrogen/server` (server-only): `createEasyPoints` (cart-points handlers and loyalty reads), GraphQL queries/fragments.
 - `@teamlunaris/easypoints-hydrogen/types`: TypeScript types for loyalty data.
 
 ## Key APIs
 
-- Server: `createEasyPointsClient` (mounted as `context.loyalty`), `createCartPointsAction`, `productPoints`, `queryCustomerLoyalty`, `fetchShopLoyalty`, `CUSTOMER_LOYALTY_METAFIELD_FRAGMENT`, errors (`ContextError`, `CustomerNotAuthenticatedError`, `EasyPointsClientError`).
+- Server: `createEasyPoints({token, storefrontClient, customerAccount})`, created per request; its `handlers` go to `handleShopifyRoutes`, and loaders call `productPoints(args)`, `getCustomerLoyalty()` and `getShopLoyalty()` on it. Also `CUSTOMER_LOYALTY_METAFIELD_FRAGMENT` and `EasyPointsClientError`.
 - Client hooks: `useCartPoints`, `useCartRedemption`, `useTierProgress`, `useCustomerLoyalty`; provider `EasyPointsProvider`.
-- Isomorphic: components `CustomerLoyalty`, `TierProgress`, `ProductPoints`, `CartRedemption`; utilities `keysToCamel`, `getCurrentTier`, `getNextTier`, `getMaintenanceTier`, `getProgressTier`; route contract `CART_POINTS_ROUTE_PATH`, `CART_POINTS_ACTIONS`.
+- Isomorphic: components `CustomerLoyalty`, `TierProgress`, `ProductPoints`, `CartRedemption`; utilities `keysToCamel`, `getCurrentTier`, `getNextTier`, `getMaintenanceTier`, `getProgressTier`; handler contract `CART_POINTS_ROUTE_PATH`, `CART_POINTS_ACTIONS`.
 
 ## For AI agents
 

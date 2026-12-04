@@ -1,27 +1,30 @@
 "use client";
 
-import { useCallback, useState } from "react";
-import { useFetcher } from "react-router";
+import { useCallback, useRef, useState } from "react";
 
-import { useEasyPoints } from "../context";
+import { postCartPoints } from "../cartPointsRequest";
 import { useCustomerLoyalty } from "./useCustomerLoyalty";
 
-import { CART_POINTS_ACTIONS, CART_POINTS_ROUTE_PATH } from "../../shared/cartPoints";
+import { CART_POINTS_ACTIONS } from "../../shared/cartPoints";
 
-import type { RedeemPointsResponse } from "../../shared/cartPoints";
+import type { PointsActionError, RedeemPointsResponse } from "../../shared/cartPoints";
 
-/** Shared fetcher key, so the redemption fetcher can be observed across components. */
-export const FETCHER_REDEMPTION_KEY = "redemption";
-
-/** Params for {@link useCartRedemption}. All fall back to the provider when omitted. */
+/** Params for {@link useCartRedemption}. */
 export interface UseCartRedemptionParams {
   /** Redeemable balance. Falls back to the provider's `customerLoyalty.balance`. */
   pointsBalance?: number | null;
-  /** Override the cart-points route path (else provider, else the route default). */
-  route?: string;
-  /** Disable submitting while the optimistic cart settles. */
-  isOptimistic?: boolean;
+  /** Disable submitting while cart changes are unconfirmed, e.g. `state.pending.lines.size > 0`. */
+  isPending?: boolean;
+  /** Called after a redeem or undo changed the cart on the server, e.g. to call the cart store's `refresh()`. */
+  onCartChange?: () => void;
 }
+
+interface RedemptionOutcome {
+  redeemedPoints: number | null;
+  error: PointsActionError | null;
+}
+
+const NO_OUTCOME: RedemptionOutcome = { redeemedPoints: null, error: null };
 
 /** Adaptive stepper increment for a balance — bigger balances step in coarser amounts. */
 const getStepValue = (balance: number) => {
@@ -81,8 +84,8 @@ function useRedeemInput(balance: number) {
 
 /**
  * Drives the active cart's points-redemption flow: input + validation + adaptive stepper +
- * REDEEM/UNDO submit. Bound to the current cart (submits to the cart-points route, gated on the
- * optimistic cart) — not a general-purpose coupon creator.
+ * REDEEM/UNDO submit. Bound to the current cart (posts to the cart-points handler, gated on
+ * pending cart changes) — not a general-purpose coupon creator.
  *
  * @param params - See {@link UseCartRedemptionParams}.
  * @returns The resolved `pointsBalance` (explicit param, else provider loyalty, else `null` when no
@@ -91,59 +94,74 @@ function useRedeemInput(balance: number) {
  *   it to `[0, balance]` (empty stays empty); `increment` / `decrement` step by `step` (the adaptive
  *   1 / 10 / 100 / 500 increment for the balance), also clamped; `setMax` fills the full balance.
  * - `form` — the action surface: `submit` / `undo` fire the REDEEM / UNDO actions, `isValid`
- *   gates submit (a positive amount, and not mid-optimistic-update), `isSubmitting` is true while a
- *   submit is in flight.
+ *   gates submit (a positive amount, and no pending cart change), `isSubmitting` is true while a
+ *   redeem or undo is in flight. A call while one is in flight does nothing.
  * - `result` — the outcome: `redeemedPoints` (points locked in after a successful redeem, else
- *   `null`) and `error` (the structured `{ code?, message }` from a failed redeem, else `null`).
+ *   `null`) and `error` (the structured `{ code?, message }` from a failed redeem or undo, else
+ *   `null`). A new submit or undo clears both until it resolves.
  */
 export function useCartRedemption(params: UseCartRedemptionParams = {}) {
-  const context = useEasyPoints();
   const loyalty = useCustomerLoyalty();
 
-  const { isOptimistic = false } = params;
+  const { isPending = false } = params;
   const pointsBalance = params.pointsBalance ?? loyalty?.balance ?? null;
-  const route = params.route ?? context.route ?? CART_POINTS_ROUTE_PATH;
 
-  const fetcher = useFetcher<RedeemPointsResponse | null>({ key: FETCHER_REDEMPTION_KEY });
   const { field, amount, reset } = useRedeemInput(pointsBalance ?? 0);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [outcome, setOutcome] = useState<RedemptionOutcome>(NO_OUTCOME);
 
-  const isSubmitting = fetcher.state === "submitting";
+  // State updates land after a render, so a double click needs the ref to see the first request.
+  const inFlight = useRef(false);
+  const onCartChange = useRef(params.onCartChange);
+  onCartChange.current = params.onCartChange;
+
   // A null balance means there's nothing to redeem (guest / un-enrolled customer). The hook stays
-  // render-safe and returns `pointsBalance: null`; the form is simply never submittable — `amount`
-  // is clamped to a 0 balance, so this also covers it, but gating explicitly keeps the intent clear.
-  const isValid = pointsBalance !== null && !isOptimistic && amount > 0;
+  // render-safe and returns `pointsBalance: null`; the form is simply never submittable.
+  const isValid = pointsBalance !== null && !isPending && amount > 0;
 
-  // `redeemedPoints` / `error` reflect the settled (not in-flight) fetcher result. A new submit
-  // (isSubmitting) clears both until it resolves; UNDO resolves to a null body, which also clears
-  // them — so neither needs its own state nor an effect to copy `fetcher.data`.
-  const settled = !isSubmitting && fetcher.data && "success" in fetcher.data ? fetcher.data : null;
-  const redeemedPoints = settled?.success ? settled.points : null;
-  const error = settled && !settled.success ? settled.error : null;
+  const post = useCallback(
+    async (fields: Record<string, string>, toOutcome: (data: unknown) => RedemptionOutcome) => {
+      if (inFlight.current) return;
+      inFlight.current = true;
+      setIsSubmitting(true);
+      setOutcome(NO_OUTCOME);
+
+      const result = await postCartPoints(fields);
+
+      inFlight.current = false;
+      setIsSubmitting(false);
+      if (!result.ok) {
+        setOutcome({ redeemedPoints: null, error: result.error });
+        return;
+      }
+
+      const next = toOutcome(result.data);
+      setOutcome(next);
+      if (!next.error) onCartChange.current?.();
+    },
+    [],
+  );
 
   const submit = useCallback(() => {
     if (!isValid) return;
 
-    void fetcher.submit(
-      { action: CART_POINTS_ACTIONS.REDEEM_POINTS, points: amount },
-      { method: "POST", action: route },
-    );
-    // `fetcher` is intentionally excluded — including it can loop.
-  }, [amount, route, isValid]);
+    void post({ action: CART_POINTS_ACTIONS.REDEEM_POINTS, points: String(amount) }, (data) => {
+      const response = data as RedeemPointsResponse;
+      return response.success
+        ? { redeemedPoints: response.points, error: null }
+        : { redeemedPoints: null, error: response.error };
+    });
+  }, [post, amount, isValid]);
 
   const undo = useCallback(() => {
     reset();
-
-    void fetcher.submit(
-      { action: CART_POINTS_ACTIONS.UNDO_REDEEM },
-      { method: "POST", action: route },
-    );
-    // `fetcher` is intentionally excluded — including it can loop.
-  }, [route, reset]);
+    void post({ action: CART_POINTS_ACTIONS.UNDO_REDEEM }, () => NO_OUTCOME);
+  }, [post, reset]);
 
   return {
     pointsBalance,
     input: field,
     form: { submit, undo, isValid, isSubmitting },
-    result: { redeemedPoints, error },
+    result: outcome,
   };
 }

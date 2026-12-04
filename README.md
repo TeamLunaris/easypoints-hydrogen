@@ -6,7 +6,8 @@ into [Shopify Hydrogen](https://shopify.dev/docs/storefronts/headless/hydrogen) 
 
 It provides:
 
-- a **server-side loyalty client** for Hydrogen loaders/actions (holds the easyPoints API token),
+- a **server-side integration** that serves a Hydrogen handler group and the loyalty reads (holds
+  the easyPoints API token),
 - **TypeScript types** for loyalty data, exported to consumers,
 - **headless (unstyled) React building blocks** to surface loyalty data to customers.
 
@@ -14,14 +15,15 @@ It provides:
 
 See the package [`README`](./packages/easypoints-hydrogen/README.md) for install + a quickstart, the
 [getting-started guide](./docs/getting-started.md) for a step-by-step Hydrogen integration, and
-[`examples/storefront`](./examples/storefront) for a complete working consumer.
+[`examples/storefront`](./examples/storefront) for the Hydrogen 2026.10 React Router template wired
+to the package.
 
 ## Layout
 
 | Path                           | Description                                                             |
 | ------------------------------ | ----------------------------------------------------------------------- |
 | `packages/easypoints-hydrogen` | The publishable library.                                                |
-| `examples/storefront`          | A minimal Hydrogen app that consumes the library for local development. |
+| `examples/storefront`          | The Hydrogen 2026.10.4 React Router template, wired to the package.     |
 
 ## Toolchain
 

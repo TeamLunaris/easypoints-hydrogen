@@ -1,8 +1,7 @@
-import { InMemoryCache } from "@shopify/hydrogen";
 import { describe, expect, test, vi } from "vite-plus/test";
 
 import { EasyPointsClientError } from "./errors";
-import { createEasyPointsClient } from "./loyalty";
+import { createEasyPoints } from "./loyalty";
 
 import { couponResponse, errorResponse } from "../test-support/fixtures/coupon";
 import { jsonResponse, setupFetchMock } from "../test-support/http";
@@ -10,12 +9,7 @@ import { jsonResponse, setupFetchMock } from "../test-support/http";
 const fetchMock = setupFetchMock();
 
 function makeClient() {
-  return createEasyPointsClient({
-    cache: new InMemoryCache(),
-    waitUntil: () => {},
-    request: new Request("https://shop.example/loyalty"),
-    token: "test-token",
-  });
+  return createEasyPoints({ token: "test-token", storefrontClient: {} as never });
 }
 
 describe("api.fetch", () => {

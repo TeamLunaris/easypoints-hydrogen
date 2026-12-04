@@ -1,10 +1,26 @@
+import { gql } from "@shopify/hydrogen/customer-account";
+
 import { parseCustomerLoyalty } from "../shared/customer-loyalty";
 
-import { ContextError } from "./errors";
 import { CUSTOMER_LOYALTY_QUERY } from "./graphql";
 
-import type { Context } from "./loyalty";
+import type { Context } from "./context";
 import type { CustomerLoyaltyMetafield } from "../types";
+import type { ShopifyRequestContext } from "@shopify/hydrogen";
+import type {
+  CustomerAccountClient,
+  CustomerSession,
+  ReadonlyCustomerSessionManager,
+} from "@shopify/hydrogen/customer-account";
+
+/** The request's Customer Account API client, customer session, session storage and context. */
+export interface CustomerAccountOptions {
+  client: CustomerAccountClient;
+  /** The customer session that reads the access token from `sessionManager`. */
+  session: CustomerSession;
+  sessionManager: ReadonlyCustomerSessionManager;
+  requestContext: ShopifyRequestContext;
+}
 
 /** Shape of the `CustomerLoyalty` query result (no codegen, so typed explicitly). */
 interface CustomerLoyaltyQueryData {
@@ -14,47 +30,68 @@ interface CustomerLoyaltyQueryData {
   } | null;
 }
 
+// The Customer Account client rejects documents that its own `gql` did not build.
+const CUSTOMER_LOYALTY_DOCUMENT = gql(CUSTOMER_LOYALTY_QUERY);
+
 /**
- * Fetches and normalizes the logged-in customer's loyalty metafield.
- *
- * Runs the {@link CUSTOMER_LOYALTY_QUERY} against the Customer Account API, parses the JSON
- * `easy_points_attributes` metafield, and camelCases its keys into a {@link CustomerLoyaltyMetafield}.
- *
- * Returns `null` (rather than throwing) for every "no data" path so callers can render an
- * unauthenticated/empty state without branching on errors:
- * - the customer is not logged in;
- * - the query returns GraphQL errors or no `customer`;
- * - the loyalty metafield is absent/empty;
- * - the parsed metafield fails schema validation (the issues are logged to `console.error`);
- * - the request throws (the error is logged to `console.error`).
- *
- * @param context - The initialized loyalty {@link Context} (must carry a `customerAccount`).
- * @returns The customer's normalized loyalty attributes, or `null` when unavailable.
- * @throws {ContextError} If `context.customerAccount` is missing.
+ * The outcome of a customer loyalty query: no logged-in customer, a failed query, or the customer
+ * with their loyalty metafield (`null` when it is absent or invalid).
  */
-export async function queryCustomerLoyalty(
-  context: Context,
-): Promise<CustomerLoyaltyMetafield | null> {
-  const { customerAccount } = context;
+export type CustomerLoyaltyLookup =
+  | { status: "guest" }
+  | { status: "unavailable" }
+  | { status: "customer"; loyalty: CustomerLoyaltyMetafield | null };
 
-  if (!customerAccount) {
-    throw new ContextError();
-  }
-
+async function queryLoyalty({
+  client,
+  session,
+  sessionManager,
+  requestContext,
+}: CustomerAccountOptions): Promise<CustomerLoyaltyLookup> {
   try {
-    const isLoggedIn = await customerAccount.isLoggedIn();
-    if (!isLoggedIn) return null;
+    const accessToken = await session.getAccessToken(sessionManager, requestContext);
+    if (!accessToken) return { status: "guest" };
 
-    const { data, errors } =
-      await customerAccount.query<CustomerLoyaltyQueryData>(CUSTOMER_LOYALTY_QUERY);
-    if (errors?.length || !data?.customer) return null;
+    const result = await client.graphql(CUSTOMER_LOYALTY_DOCUMENT, { accessToken });
+    if (result.errors?.length) {
+      console.error("Error fetching customer loyalty:", result.errors);
+      return { status: "unavailable" };
+    }
 
-    // Parse + validate + carry the session-authenticated customer GID through (so callers like
-    // redeemPoints authorize against it rather than a client-supplied id). Shares the isomorphic
-    // helper with merchants who piggyback the fragment onto their own customer-account query.
-    return parseCustomerLoyalty(data.customer);
+    const data = result.data as CustomerLoyaltyQueryData | null;
+    if (!data?.customer) return { status: "guest" };
+
+    return { status: "customer", loyalty: parseCustomerLoyalty(data.customer) };
   } catch (error) {
     console.error("Error fetching customer loyalty:", error);
-    return null;
+    return { status: "unavailable" };
   }
+}
+
+// Keyed by the request's context, so each request queries once and nothing outlives the request.
+const lookups = new WeakMap<Context, Promise<CustomerLoyaltyLookup>>();
+
+/**
+ * The request's customer: a guest, a failed query, or the customer with their loyalty metafield.
+ * Queries the Customer Account API at most once per context, and never throws.
+ *
+ * `guest`: no customer account, no access token, or no customer in the response.
+ * `unavailable`: the query reports GraphQL errors or throws (logged to `console.error`).
+ * `customer`: `loyalty` is `null` when the metafield is absent, empty or invalid.
+ */
+export function lookup(context: Context): Promise<CustomerLoyaltyLookup> {
+  let result = lookups.get(context);
+  if (!result) {
+    result = context.customerAccount
+      ? queryLoyalty(context.customerAccount)
+      : Promise.resolve({ status: "guest" });
+    lookups.set(context, result);
+  }
+  return result;
+}
+
+/** The logged-in customer's loyalty metafield, or `null` for a guest and on any failure. */
+export async function fetchLoyalty(context: Context): Promise<CustomerLoyaltyMetafield | null> {
+  const result = await lookup(context);
+  return result.status === "customer" ? result.loyalty : null;
 }

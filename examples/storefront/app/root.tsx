@@ -5,6 +5,7 @@ import {
   withStorefrontRateLimit,
 } from "@shopify/hydrogen";
 import { LocaleProvider, ShopifyScripts } from "@shopify/hydrogen/react";
+import { createEasyPoints } from "@teamlunaris/easypoints-hydrogen/server";
 import type { ReactNode } from "react";
 import {
   isRouteErrorResponse,
@@ -27,6 +28,7 @@ import { CartProvider } from "~/lib/cart";
 import { cartHandlers } from "~/lib/cart-handlers";
 import { useNonce } from "~/lib/csp";
 import { createRequestCustomerAccount, customerAccountContext } from "~/lib/customer-account";
+import { easyPointsContext } from "~/lib/easy-points";
 import { envContext } from "~/lib/env";
 import { predictiveSearchHandlers } from "~/lib/predictive-search-handlers";
 import { loadRootLayout } from "~/lib/root-layout";
@@ -61,6 +63,12 @@ export const middleware: Route.MiddlewareFunction[] = [
     const customerAccount = await createRequestCustomerAccount(request, env, requestContext);
     const sessionManager =
       customerAccount?.customerAccount.sessionManager ?? createEphemeralSessionManager(request);
+    const easyPoints = createEasyPoints({
+      token: env.EASY_POINTS_API_TOKEN ?? "",
+      endpoint: env.EASY_POINTS_API_ENDPOINT,
+      storefrontClient,
+      customerAccount: customerAccount?.customerAccount,
+    });
 
     const shopifyRoute = handleShopifyRoutes({
       request,
@@ -70,14 +78,15 @@ export const middleware: Route.MiddlewareFunction[] = [
       routeTemplates,
       rateLimitHandling: "response",
       handlers: customerAccount
-        ? [cartHandlers, predictiveSearchHandlers, customerAccount.handlers]
-        : [cartHandlers, predictiveSearchHandlers],
+        ? [cartHandlers, predictiveSearchHandlers, customerAccount.handlers, easyPoints.handlers]
+        : [cartHandlers, predictiveSearchHandlers, easyPoints.handlers],
     });
 
     if (shopifyRoute) return shopifyRoute;
 
     context.set(storefrontClientContext, storefrontClient);
     context.set(customerAccountContext, customerAccount?.customerAccount ?? null);
+    context.set(easyPointsContext, easyPoints);
 
     const response = await next();
     const sessionHeaders = new Headers((await sessionManager.commit?.()) ?? undefined);
