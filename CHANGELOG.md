@@ -25,9 +25,11 @@ Hydrogen 2026.10 only. Hydrogen 2026.4 and earlier stay on 0.1.x.
 - Customer loyalty reads use the 2026.10 Customer Account client and customer session
   (`customerAccount: {client, session, sessionManager, requestContext}`).
 - Storefront API caching is opt-in through `createEasyPoints({cache})`.
-- `PRODUCT_LOYALTY_QUERY` takes `$shopCountry` (default `US`) in place of `$country`, because the
-  2026.10 Storefront API client overwrites `$country` with the request's country. A storefront
-  that runs the query itself and passes `$country` must pass `$shopCountry`.
+- The GraphQL constants are `gql` documents, not `#graphql` strings:
+  `CUSTOMER_LOYALTY_METAFIELD_FRAGMENT` and `CUSTOMER_LOYALTY_QUERY` from the Customer Account
+  `gql`, `SHOP_LOYALTY_QUERY` and `COLLECTION_LOYALTY_METAFIELD_FRAGMENT` from the Storefront
+  `gql`. Pass a fragment in the fragment array of the matching `gql` call in place of copying it
+  into a file that codegen scans.
 - `useCartPoints` and `useCartRedemption` post with `fetch`. `isPending` replaces `isOptimistic`.
 - A redemption keeps the cart's other attributes.
 - A failed cart write answers `cart_update_failed`: in the body of a redemption, and as a `502`
@@ -50,6 +52,8 @@ Hydrogen 2026.10 only. Hydrogen 2026.4 and earlier stay on 0.1.x.
   `CustomerNotAuthenticatedError`, and the `Context`, `CreateEasyPointsClientParams` and
   `EasyPointsClient` types.
 - `FETCHER_REDEMPTION_KEY` and the `route` option on `EasyPointsProvider` and the hooks.
+- `PRODUCT_LOYALTY_QUERY` and `COLLECTIONS_LOYALTY_FRAGMENT`. `productPoints` runs the product
+  query.
 
 ## [0.1.0] - 2026-07-13
 

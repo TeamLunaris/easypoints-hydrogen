@@ -66,9 +66,9 @@ Set in the Hydrogen environment (`context.env`):
    Hand `easyPoints` to loaders through the framework's request context. Without
    `customerAccount`, every visitor gets guest points.
 
-2. **Embed the customer loyalty GraphQL fragment** where the merchant's codegen scans it, so
-   `customer.loyalty` lands in generated types. The library exports
-   `CUSTOMER_LOYALTY_METAFIELD_FRAGMENT` as the source of truth. Hand the customer node to
+2. **Add the customer loyalty fragment to a customer query**: pass
+   `CUSTOMER_LOYALTY_METAFIELD_FRAGMENT`, a Customer Account `gql` document, in the fragment array
+   of the merchant's Customer Account `gql` call, which infers `customer.loyalty`. Hand the customer node to
    `parseCustomerLoyalty` to validate + camelCase the raw metafield JSON before passing it to
    components (it returns `null` for a signed-out customer or an unset metafield, so no guard needed):
 
@@ -98,9 +98,9 @@ Set in the Hydrogen environment (`context.env`):
 ## API surface (what to reach for)
 
 - **Server** (`/server`): `createEasyPoints`, which returns `handlers`, `productPoints`,
-  `getCustomerLoyalty`, `getShopLoyalty` and `api` (`fetch`, `createCoupon`); GraphQL constants
-  (`CUSTOMER_LOYALTY_METAFIELD_FRAGMENT`, `SHOP_LOYALTY_QUERY`, `PRODUCT_LOYALTY_QUERY`, …);
-  `EasyPointsClientError`.
+  `getCustomerLoyalty`, `getShopLoyalty` and `api` (`fetch`, `createCoupon`); `gql` documents
+  (`CUSTOMER_LOYALTY_METAFIELD_FRAGMENT`, `CUSTOMER_LOYALTY_QUERY`, `SHOP_LOYALTY_QUERY`,
+  `COLLECTION_LOYALTY_METAFIELD_FRAGMENT`); `EasyPointsClientError`.
 - **Client** (`/client`): `EasyPointsProvider`, `useCartPoints`, `useCartRedemption`,
   `useTierProgress`, `useCustomerLoyalty`.
 - **Isomorphic** (root): components `CustomerLoyalty`, `TierProgress`, `ProductPoints`,

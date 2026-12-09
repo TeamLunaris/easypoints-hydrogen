@@ -80,20 +80,25 @@ customer whose token expired gets guest points until the customer-account handle
 #### Or read the metafield in your own customer query
 
 If a page already runs a Customer Account query, add the loyalty fields to it instead of a second
-round-trip:
+round-trip. `CUSTOMER_LOYALTY_METAFIELD_FRAGMENT` (from `/server`) is a Customer Account `gql`
+document: pass it in the fragment array, and `gql` infers `customer.loyalty`:
 
-```graphql
-fragment CustomerLoyaltyMetafield on Customer {
-  loyalty: metafield(namespace: "loyalty", key: "easy_points_attributes") {
-    value
-    type
+```ts
+import {gql} from '@shopify/hydrogen/customer-account';
+import {CUSTOMER_LOYALTY_METAFIELD_FRAGMENT} from '@teamlunaris/easypoints-hydrogen/server';
+
+const CUSTOMER_QUERY = gql(
+  `
+  query Customer {
+    customer {
+      id
+      ...CustomerLoyaltyMetafield
+    }
   }
-}
+`,
+  [CUSTOMER_LOYALTY_METAFIELD_FRAGMENT],
+);
 ```
-
-The fragment has to live in a file your GraphQL codegen scans; codegen does not follow imports into
-`node_modules`. The library exports the same string as `CUSTOMER_LOYALTY_METAFIELD_FRAGMENT` (from
-`/server`) to copy from and to diff against in a test.
 
 `parseCustomerLoyalty` turns the result into a usable object — `JSON.parse` → camelCase → schema
 validation → the customer's `id` — and returns `null` on any failure:
