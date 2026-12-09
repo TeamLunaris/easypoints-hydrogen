@@ -1,0 +1,25 @@
+CHANGELOG.md
+  s_298dfe8eeb2cc8::t_35885c541d1e3c 55-56
+  s_298dfe8eeb2cc8::t_0e075eeadc0186 28-32
+packages/easypoints-hydrogen/AGENTS.md
+  s_298dfe8eeb2cc8::t_15f226da4c76e4 101-103
+  s_298dfe8eeb2cc8::t_3198bcdf007819 69-71
+docs/getting-started.md
+  s_298dfe8eeb2cc8::t_85c961544ac138 83-84,86-96,98-100
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2f32be2f1f9ff48b4a320e36d7ab9ad8d21bcbbc",
+  "prompts": {},
+  "sessions": {
+    "s_298dfe8eeb2cc8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c0105c7f-d427-4ea2-8c84-33c181f3c1d2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "NexPB <1289189+NexPB@users.noreply.github.com>"
+    }
+  }
+}
