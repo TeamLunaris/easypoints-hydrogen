@@ -1,0 +1,44 @@
+packages/easypoints-hydrogen/src/server/shop.ts
+  s_298dfe8eeb2cc8::t_814ce483ed53f3 53
+  s_298dfe8eeb2cc8::t_86710775bdae8e 10,12
+  s_298dfe8eeb2cc8::t_326dcd2cf9f40a 54-55
+packages/easypoints-hydrogen/src/server/graphql.ts
+  s_298dfe8eeb2cc8::t_2345bda3413368 1-2,5,7,15,21,33,46-47,49,56
+  s_298dfe8eeb2cc8::t_58706e2ea78926 18-19,28,31,34,41-43
+  s_298dfe8eeb2cc8::t_d44e9e92a6e85d 3
+packages/easypoints-hydrogen/src/server/routes/cartPoints.ts
+  s_298dfe8eeb2cc8::t_761df330b9a5a1 1
+  s_298dfe8eeb2cc8::t_ed5a1cf914c7a8 57,63,65,71
+  s_298dfe8eeb2cc8::t_2380d63ae8d055 99,101,105,112-115,118-124
+packages/easypoints-hydrogen/src/test-support/context.ts
+  s_298dfe8eeb2cc8::t_191cb296458406 7
+  s_298dfe8eeb2cc8::t_fc23d1d9c1be58 79
+packages/easypoints-hydrogen/src/server/shop.test.ts
+  s_298dfe8eeb2cc8::t_7b0dc9f2ce271e 8,10
+packages/easypoints-hydrogen/src/server/storefront.ts
+  s_298dfe8eeb2cc8::t_17a0ad67fd1cf6 1-6,15-18,31-34
+  s_298dfe8eeb2cc8::t_034c1d10926f7f 9-10,21,26,28-30,36
+packages/easypoints-hydrogen/src/server/loyalty-customer.ts
+  s_298dfe8eeb2cc8::t_a89df4d180df2b 42-44
+packages/easypoints-hydrogen/src/server/product.ts
+  s_298dfe8eeb2cc8::t_29ab9223301b60 1,7
+  s_298dfe8eeb2cc8::t_f9b5edd3494bb1 96-134
+  s_298dfe8eeb2cc8::t_7d98c50b3e087f 163
+  s_298dfe8eeb2cc8::t_27cb9ba8e29212 164-166
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "932d2dd5f9741a17351323cdc06e4e9d377fbc71",
+  "prompts": {},
+  "sessions": {
+    "s_298dfe8eeb2cc8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c0105c7f-d427-4ea2-8c84-33c181f3c1d2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "NexPB <1289189+NexPB@users.noreply.github.com>"
+    }
+  }
+}
