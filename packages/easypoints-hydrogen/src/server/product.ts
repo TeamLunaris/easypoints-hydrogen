@@ -1,19 +1,21 @@
+import { gql } from "@shopify/hydrogen";
 import * as v from "valibot";
 
 import { CollectionBonusPointsSchema } from "../shared/loyalty-schema";
 import * as Points from "../shared/points";
 
-import { PRODUCT_LOYALTY_QUERY } from "./graphql";
+import { COLLECTION_LOYALTY_METAFIELD_FRAGMENT } from "./graphql";
+import * as Customer from "./loyalty-customer";
 import { fetchShopLoyalty } from "./shop";
+import { queryStorefront } from "./storefront";
 
-import type { EasyPointsClient } from "./loyalty";
 import type { CollectionBonusPoints } from "../shared/loyalty-schema";
 import type { ProductPoints } from "../shared/points";
-import type { Storefront } from "@shopify/hydrogen";
+import type { Context } from "./context";
 import type { CountryCode, SelectedOptionInput } from "@shopify/hydrogen/storefront-api-types";
 
 /** Arguments identifying the product/variant to score and the quantity in the cart. */
-interface ProductPointsArgs {
+export interface ProductPointsArgs {
   handle: string;
   selectedOptions: SelectedOptionInput[];
   quantity?: number;
@@ -32,21 +34,18 @@ interface ProductPointsArgs {
  * Resolves to `null` (rather than throwing) on every "no data" path — missing product, missing
  * price, missing shop loyalty — and logs unexpected errors to `console.error`.
  *
- * @param loyalty - The initialized {@link EasyPointsClient}.
  * @param args - The product handle, selected options, and quantity (default `1`).
  * @returns The computed {@link ProductPoints}, or `null` when unavailable.
  */
 export async function productPoints(
-  loyalty: EasyPointsClient,
+  context: Context,
   { handle, selectedOptions, quantity = 1 }: ProductPointsArgs,
 ): Promise<ProductPoints | null> {
   try {
-    const { storefront } = loyalty.context();
-
     const [product, shopLoyalty, customerLoyalty] = await Promise.all([
-      fetchProductLoyalty(storefront, { handle, selectedOptions }),
-      fetchShopLoyalty(storefront),
-      loyalty.getCustomerLoyalty(),
+      fetchProductLoyalty(context, { handle, selectedOptions }),
+      fetchShopLoyalty(context),
+      Customer.fetchLoyalty(context),
     ]);
 
     if (!product) return null;
@@ -94,52 +93,78 @@ function toMinorUnits({ amount, currencyCode }: { amount: string; currencyCode: 
   return Math.round(value * 10 ** fractionDigits);
 }
 
-/** Collection node as returned by the {@link PRODUCT_LOYALTY_QUERY}. */
-interface CollectionNode {
-  id: string;
-  bonusPoints: { value: string } | null;
-}
+// Stays unexported: declaration files cannot name the type of a Storefront `gql` document built
+// from fragments, because it refers to gql.tada, which Hydrogen does not re-export.
+const COLLECTIONS_LOYALTY_FRAGMENT = gql(
+  `
+  fragment CollectionsLoyalty on Product {
+    collections(first: $firstCollections) {
+      nodes {
+        id
+        ...CollectionLoyaltyMetafield
+      }
+    }
+  }
+`,
+  [COLLECTION_LOYALTY_METAFIELD_FRAGMENT],
+);
 
-/** Shape of the `ProductLoyalty` query result (no codegen, so typed explicitly). */
-interface ProductLoyaltyQueryData {
-  product: {
-    id: string;
-    selectedOrFirstAvailableVariant: {
-      price: { amount: string; currencyCode: string };
-    } | null;
-    collections: { nodes: CollectionNode[] };
-  } | null;
-}
+const PRODUCT_LOYALTY_QUERY = gql(
+  `
+  query ProductLoyalty(
+    $handle: String!
+    $selectedOptions: [SelectedOptionInput!]!,
+    # The Storefront API client overwrites a variable named $country with the request's country.
+    $shopCountry: CountryCode = US,
+    $firstCollections: Int = 10
+  ) @inContext(country: $shopCountry) {
+    product(handle: $handle) {
+      id
+      selectedOrFirstAvailableVariant(selectedOptions: $selectedOptions) {
+        price {
+          amount
+          currencyCode
+        }
+      }
+      ...CollectionsLoyalty
+    }
+  }
+`,
+  [COLLECTIONS_LOYALTY_FRAGMENT],
+);
 
-/** Options for {@link fetchProductLoyalty}; `country`/`firstCollections` mirror the query defaults. */
+/** Options for {@link fetchProductLoyalty}; `shopCountry`/`firstCollections` mirror the query defaults. */
 interface FetchProductLoyaltyOptions {
   handle: string;
   selectedOptions: SelectedOptionInput[];
-  country?: CountryCode;
+  shopCountry?: CountryCode;
   firstCollections?: number;
 }
 
 /**
- * Fetches a product's price and its collections' bonus-point metafields.
+ * Fetches a product's price and its collections' bonus-point metafields, with the context's cache
+ * strategy.
  *
- * @param storefront - The Hydrogen storefront client.
- * @param options - The product handle, selected options, and optional `country` (default `US`) /
- *   `firstCollections` (default `10`).
+ * @param options - The product handle, selected options, optional `shopCountry` (default `US`)
+ *   and `firstCollections` (default `10`).
  * @returns `{ price, collections }` (`price` is in the currency's smallest unit and may be `null`
- *   when the variant has no parseable amount), or `null` when the product is not found.
+ *   when the variant has no parseable amount), or `null` when the product is not found or the
+ *   query returns GraphQL errors.
  */
 export async function fetchProductLoyalty(
-  storefront: Storefront,
-  { handle, selectedOptions, country = "US", firstCollections = 10 }: FetchProductLoyaltyOptions,
+  context: Context,
+  {
+    handle,
+    selectedOptions,
+    shopCountry = "US",
+    firstCollections = 10,
+  }: FetchProductLoyaltyOptions,
 ): Promise<{ price: number | null; collections: CollectionBonusPoints[] } | null> {
-  const { product } = await storefront.query<ProductLoyaltyQueryData>(PRODUCT_LOYALTY_QUERY, {
-    variables: { handle, selectedOptions, country, firstCollections } as unknown as Record<
-      string,
-      unknown
-    >,
-    cache: storefront.CacheLong(),
+  const data = await queryStorefront(context.storefrontClient, PRODUCT_LOYALTY_QUERY, {
+    variables: { handle, selectedOptions, shopCountry, firstCollections },
+    cache: context.cache,
   });
-
+  const product = data?.product;
   if (!product) return null;
 
   const variantPrice = product.selectedOrFirstAvailableVariant?.price;

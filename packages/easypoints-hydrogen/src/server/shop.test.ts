@@ -5,9 +5,9 @@ import { parseLoyaltyAttributes } from "./shop";
 import { SHOP_VALUE } from "../test-support/fixtures/shop";
 
 /** Wraps a metafield value in the `ShopLoyalty` query response shape. */
-const response = (value: string | null | undefined) => ({
+const response = (value: string | null) => ({
   shop: {
-    loyalty: value === undefined ? undefined : value === null ? null : { value },
+    loyalty: value === null ? null : { value },
   },
 });
 

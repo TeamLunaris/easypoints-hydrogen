@@ -25,7 +25,7 @@ export type CustomerLoyaltyInput =
  *
  * Use it when you piggyback {@link CUSTOMER_LOYALTY_METAFIELD_FRAGMENT} onto a customer-account query
  * you already make (e.g. the account page's `CUSTOMER_DETAILS_QUERY`) and want to avoid the extra
- * round-trip that `EasyPointsClient.getCustomerLoyalty()` would cost.
+ * round-trip that `easyPoints.getCustomerLoyalty()` would cost.
  *
  * Returns `null` (never throws) for every "no data" path so callers can render a signed-out/empty
  * state without branching on errors:

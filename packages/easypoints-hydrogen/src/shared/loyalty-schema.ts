@@ -37,7 +37,7 @@ export const CustomerTierMaintenanceSchema = v.object({
 /**
  * The normalized (camelCase) customer loyalty metafield, exactly as the JSON `easy_points_attributes`
  * value parses into. NOTE: `customerId` is intentionally absent — it is not part of the metafield
- * JSON; `queryCustomerLoyalty` injects the session-authenticated GID after validation.
+ * JSON; `Customer.lookup` injects the session-authenticated GID after validation.
  */
 export const CustomerLoyaltyMetafieldValueSchema = v.object({
   balance: v.number(),
@@ -59,7 +59,7 @@ export type CustomerTierMaintenance = v.InferOutput<typeof CustomerTierMaintenan
 
 /**
  * Normalized (camelCase) customer-level loyalty attributes from the `easy_points_attributes`
- * metafield, plus the session-authenticated `customerId` injected by `queryCustomerLoyalty`.
+ * metafield, plus the session-authenticated `customerId` injected by `Customer.lookup`.
  */
 export type CustomerLoyaltyMetafield = v.InferOutput<typeof CustomerLoyaltyMetafieldValueSchema> & {
   /** Session-authenticated Shopify customer GID (`gid://shopify/Customer/…`). */

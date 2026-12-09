@@ -5,17 +5,14 @@
 // granular hooks + provider live on `./client`; server-only code lives on `./server`.
 //
 // INVARIANT: this entry must never import from "./server" — keeps the API token and any
-// server-only code out of the browser bundle. (The components' cart-points route coupling is type-only, and
-// React is an external peer, so neither server code nor React is bundled here.)
+// server-only code out of the browser bundle. (The components' cart-points handler coupling is type-only,
+// and React is an external peer, so neither server code nor React is bundled here.)
 
 export type * from "./types";
 export { keysToCamel } from "./shared/case";
 export { parseCustomerLoyalty } from "./shared/customer-loyalty";
 export { getCurrentTier, getMaintenanceTier, getNextTier, getProgressTier } from "./shared/tiers";
 
-// Browser-safe cart-points route contract: action ids + path the merchant mounts the resource
-// route at, plus the action response types. Secret-free, so it lives on the root entry — the
-// merchant's route module and the client hooks import it instead of duplicating it.
 export { CART_POINTS_ACTIONS, CART_POINTS_ROUTE_PATH } from "./shared/cartPoints";
 export type {
   CalculatePointsResponse,

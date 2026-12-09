@@ -11,7 +11,7 @@ loyalty program to a Hydrogen storefront. It computes points earned per product,
 progress, and drives cart redemption. Components are **headless (unstyled)**: they expose data via
 render props and the consumer supplies all markup.
 
-**Targets:** Hydrogen 2026.x · React Router 7.12+ · React 19 · Node ≥ 22.13.
+**Targets:** Hydrogen 2026.10 · React 18.3 or 19 · Node ≥ 22.13. No router dependency.
 
 ## The one rule that matters: the trust boundary
 
@@ -21,11 +21,11 @@ There are four entry points. Import from the right one:
 | ----------------------------------------- | ------------------ | --------------------------------------------- |
 | `@teamlunaris/easypoints-hydrogen`        | ✅                 | domain types, tier logic, headless components |
 | `@teamlunaris/easypoints-hydrogen/client` | ✅                 | React hooks + `EasyPointsProvider`            |
-| `@teamlunaris/easypoints-hydrogen/server` | ❌ **server only** | loyalty client, route action, GraphQL queries |
+| `@teamlunaris/easypoints-hydrogen/server` | ❌ **server only** | `createEasyPoints`, GraphQL queries           |
 | `@teamlunaris/easypoints-hydrogen/types`  | ✅ (types only)    | TypeScript types                              |
 
 **Never import `/server` from client/browser code.** It holds `EASY_POINTS_API_TOKEN` and throws at
-runtime if it reaches a browser context. Only import it from loaders, actions, and `app/lib/context.ts`.
+runtime if it reaches a browser context. Only import it from the server entry and server-only modules.
 
 ## Configuration
 
@@ -37,71 +37,40 @@ Set in the Hydrogen environment (`context.env`):
 
 ## The canonical wiring recipe
 
-1. **Mount the client** in `app/lib/context.ts`: add it to the additional-context object passed to
-   `createHydrogenContext(...)`, augment `HydrogenAdditionalContext` so `context.loyalty` is typed,
-   then `init()` it:
+1. **Create the integration per request** in the request middleware, where the Storefront API
+   client is created, and **register its handlers** with `handleShopifyRoutes`. The handler group
+   serves `POST /api/cart/points` (`CART_POINTS_ROUTE_PATH`), also under a locale prefix:
 
    ```ts
-   import {
-     createEasyPointsClient,
-     type EasyPointsClient,
-   } from "@teamlunaris/easypoints-hydrogen/server";
+   import { createEasyPoints } from "@teamlunaris/easypoints-hydrogen/server";
 
-   interface LoyaltyContext {
-     loyalty: EasyPointsClient;
-   }
+   const easyPoints = createEasyPoints({
+     token: env.EASY_POINTS_API_TOKEN ?? "",
+     endpoint: env.EASY_POINTS_API_ENDPOINT,
+     storefrontClient,
+     // {client, session, sessionManager, requestContext}, or null without Customer Accounts
+     customerAccount,
+     cartPoints: { lineFilter: (line) => true }, // optional: the lines that earn and redeem points
+   });
 
-   declare global {
-     interface HydrogenAdditionalContext extends LoyaltyContext {}
-     interface Env {
-       EASY_POINTS_API_TOKEN?: string;
-       EASY_POINTS_API_ENDPOINT?: string;
-     }
-   }
-
-   const additionalContext: LoyaltyContext = {
-     loyalty: createEasyPointsClient({
-       cache,
-       waitUntil,
-       request,
-       token: env.EASY_POINTS_API_TOKEN ?? "",
-       endpoint: env.EASY_POINTS_API_ENDPOINT,
-     }),
-   };
-
-   const hydrogenContext = createHydrogenContext(
-     {
-       /* env, request, cache, session, cart… */
-     },
-     additionalContext,
-   );
-   hydrogenContext.loyalty.init(hydrogenContext);
-   return hydrogenContext;
+   const handled = handleShopifyRoutes({
+     request,
+     requestContext,
+     storefrontClient,
+     sessionManager,
+     handlers: [cartHandlers, customerAccountHandlers, easyPoints.handlers],
+   });
+   if (handled) return handled;
    ```
 
-   Loaders/actions then read `context.loyalty`.
+   Hand `easyPoints` to loaders through the framework's request context. Without
+   `customerAccount`, every visitor gets guest points.
 
-2. **Add the cart-points resource route** at `app/routes/api.cart.points.tsx`. The filename **must**
-   map to `/api/cart/points` (the `CART_POINTS_ROUTE_PATH` default that the hooks post to). Import
-   `/server` **at module scope** — React Router's automatic code splitting strips server-only route
-   exports (`action`/`loader`) and their imports from the client bundle, so `/server` never reaches
-   the browser and its server-only guard never runs there:
-
-   ```ts
-   import { createCartPointsAction } from "@teamlunaris/easypoints-hydrogen/server";
-
-   import type { Route } from "./+types/api.cart.points";
-
-   export async function action(args: Route.ActionArgs) {
-     const handleAction = createCartPointsAction(); // optional `lineFilter` to exclude lines
-     return handleAction<Route.ActionArgs>(args);
-   }
-   ```
-
-3. **Embed the customer loyalty GraphQL fragment** where the merchant's codegen scans it (the
-   `app/graphql/customer-account/*` glob), so `customer.loyalty` lands in generated types. The
-   library exports `CUSTOMER_LOYALTY_METAFIELD_FRAGMENT` as the source of truth. Hand the customer
-   node to `parseCustomerLoyalty` to validate + camelCase the raw metafield JSON before passing it to
+2. **Add the customer loyalty fragment to a customer query**: copy the fragment text of
+   `CUSTOMER_LOYALTY_METAFIELD_FRAGMENT` into the merchant's own Customer Account `gql` call.
+   `hydrogen gql check` reads fragments only from `gql` calls in the project's source, so it
+   reports `Unknown fragment` for the imported document. Hand the customer node to
+   `parseCustomerLoyalty` to validate + camelCase the raw metafield JSON before passing it to
    components (it returns `null` for a signed-out customer or an unset metafield, so no guard needed):
 
    ```ts
@@ -109,24 +78,35 @@ Set in the Hydrogen environment (`context.env`):
    const loyalty = parseCustomerLoyalty(data.customer);
    ```
 
-4. **Wrap the app** in `app/root.tsx` with `<EasyPointsProvider currencyCode="USD">`. Optional:
-   every hook also accepts its inputs explicitly.
+   Or read it with `easyPoints.getCustomerLoyalty()`.
 
-5. **Render data.** Server-side, compute product points in the loader with
-   `productPoints(context.loyalty, { handle, selectedOptions })`. Client-side, use the hooks /
-   headless components.
+3. **Wrap the app** with `<EasyPointsProvider currencyCode="USD" customerLoyalty={loyalty}>`.
+   Optional: every hook also accepts its inputs explicitly.
+
+4. **Render data.** Server-side, compute product points in the loader with
+   `easyPoints.productPoints({ handle, selectedOptions })`.
+   Client-side, use the hooks / headless components with Hydrogen's cart store:
+
+   ```tsx
+   const cart = useCart((state) => state.data);
+   const isPending = useCart((state) => state.pending.lines.size > 0);
+   const { refresh } = useCartActions();
+
+   const { totalPoints } = useCartPoints(cart, { isPending });
+   const redemption = useCartRedemption({ isPending, onCartChange: refresh });
+   ```
 
 ## API surface (what to reach for)
 
-- **Server** (`/server`): `createEasyPointsClient`, `createCartPointsAction`, `productPoints`,
-  `queryCustomerLoyalty`, `fetchShopLoyalty`, GraphQL constants
-  (`CUSTOMER_LOYALTY_METAFIELD_FRAGMENT`, `SHOP_LOYALTY_QUERY`, `PRODUCT_LOYALTY_QUERY`, …), errors
-  (`ContextError`, `CustomerNotAuthenticatedError`, `EasyPointsClientError`).
+- **Server** (`/server`): `createEasyPoints`, which returns `handlers`, `productPoints`,
+  `getCustomerLoyalty`, `getShopLoyalty` and `api` (`fetch`, `createCoupon`); `gql` documents
+  (`CUSTOMER_LOYALTY_METAFIELD_FRAGMENT`, `CUSTOMER_LOYALTY_QUERY`, `SHOP_LOYALTY_QUERY`,
+  `COLLECTION_LOYALTY_METAFIELD_FRAGMENT`); `EasyPointsClientError`.
 - **Client** (`/client`): `EasyPointsProvider`, `useCartPoints`, `useCartRedemption`,
   `useTierProgress`, `useCustomerLoyalty`.
 - **Isomorphic** (root): components `CustomerLoyalty`, `TierProgress`, `ProductPoints`,
   `CartRedemption`; utilities `keysToCamel`, `getCurrentTier`, `getNextTier`, `getMaintenanceTier`,
-  `getProgressTier`; the cart-points route contract (`CART_POINTS_ROUTE_PATH`, `CART_POINTS_ACTIONS`).
+  `getProgressTier`; the cart-points contract (`CART_POINTS_ROUTE_PATH`, `CART_POINTS_ACTIONS`).
 
 ## Gotchas
 
@@ -135,9 +115,14 @@ Set in the Hydrogen environment (`context.env`):
   the no-data state.
 - **Server functions return `null` on "no data" instead of throwing** (not logged in, missing
   metafield, unparseable value). Render an empty/signed-out state; don't wrap them in try/catch
-  expecting errors. `getCustomerLoyalty()` returns `null` for anonymous shoppers.
-- **`useCartPoints` expects the optimistic cart**: pass `useOptimisticCart(cart)` so points track
-  live line changes.
+  expecting errors. `getCustomerLoyalty()` returns `null` for anonymous shoppers, and a
+  redemption without a customer answers `401` with `{ error: { code, message } }`.
+- **Pass `isPending` to the cart hooks** (`state.pending.lines.size > 0`), so they wait for the
+  server to confirm a line change.
+- **Pass `onCartChange: refresh`** to `useCartRedemption` or `CartRedemption`. A redeem or undo
+  changes the cart on the server, and the cart store shows it only after `refresh()`.
+- **`cache` is opt-in.** Pass `cache: Cache.long()` to `createEasyPoints` only when
+  `createStorefrontClient` has a `cache`; otherwise the Storefront API client throws.
 - **Snake vs camel:** the library already camelCases all API and metafield data at the boundary, so
   you normally never touch this. The exported `keysToCamel` helper is only needed in the one case
   where you parse a raw metafield value yourself (see the customer loyalty fragment step).

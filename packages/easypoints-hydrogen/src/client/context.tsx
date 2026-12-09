@@ -8,15 +8,10 @@ import type { ReactNode } from "react";
 /**
  * The shared value an {@link EasyPointsProvider} supplies to descendant hooks/components.
  *
- * Not all of it is configuration: `route` and `currencyCode` are static storefront config, while
- * `customerLoyalty` is per-request data about the current customer. Every field is optional.
+ * `currencyCode` is static storefront config, while `customerLoyalty` is per-request data about
+ * the current customer. Every field is optional.
  */
 export interface EasyPointsContext {
-  /**
-   * Path the cart-points resource route is mounted at.
-   * Defaults to `CART_POINTS_ROUTE_PATH` (`/api/cart/points`) when omitted.
-   */
-  route?: string;
   /** Currency code used by components when formatting monetary values (e.g. `"USD"`). */
   currencyCode?: string;
   /** The current customer's loyalty metafield, if the storefront resolved it server-side. */

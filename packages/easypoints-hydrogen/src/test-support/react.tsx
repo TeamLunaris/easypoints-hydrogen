@@ -1,7 +1,7 @@
 // Client-side test seams: the `EasyPointsProvider` wrapper factory (shared by every hook test) and
-// the reset helper for the mutable `useFetcher` stand-in.
+// a `fetch` stand-in for the cart-points handler.
 
-import { beforeEach, vi } from "vite-plus/test";
+import { afterEach, beforeEach, vi } from "vite-plus/test";
 
 import { EasyPointsProvider } from "../client/context";
 
@@ -15,28 +15,60 @@ export function createWrapper(value: EasyPointsContext) {
   );
 }
 
-/**
- * A single mutable fetcher standing in for `useFetcher`. Tests drive it by mutating `fetcher.data` /
- * `fetcher.state` and re-rendering, then assert on `submit`. Construct it in a per-file `vi.hoisted`
- * block (vitest hoists `vi.mock` above imports, so the mock can't be built from an import) and pass
- * it to `setupFetcherMock`.
- */
-export interface FetcherMock<T> {
-  submit: ReturnType<typeof vi.fn>;
-  fetcher: { data: T | null | undefined; state: string; submit: ReturnType<typeof vi.fn> };
+interface SentRequest {
+  url: string;
+  method: string;
+  /** The posted form fields. */
+  fields: Record<string, string>;
+  signal: AbortSignal | undefined;
 }
 
-/** Resets a fetcher mock to its idle, dataless state. */
-export function resetFetcherMock<T>(mock: FetcherMock<T>): void {
-  mock.fetcher.data = undefined;
-  mock.fetcher.state = "idle";
-  mock.submit.mockClear();
+/** The stubbed `fetch`: what was sent, and a way to answer it. */
+export interface CartPointsFetch {
+  requests: SentRequest[];
+  /** Answers the oldest unanswered request with a JSON body, or `"network"` to reject it. */
+  respond: (body: unknown, status?: number) => Promise<void>;
 }
 
-/**
- * Registers a `beforeEach` that resets `mock` to its idle, dataless state. Call once at the top of a
- * hook test file (mirrors `setupFetchMock` on the server side) so no test has to remember to reset.
- */
-export function setupFetcherMock<T>(mock: FetcherMock<T>): void {
-  beforeEach(() => resetFetcherMock(mock));
+/** Stubs `fetch` for every test in the file; each request stays open until `respond` answers it. */
+export function setupCartPointsFetch(): CartPointsFetch {
+  const stub: CartPointsFetch = { requests: [], respond: async () => {} };
+  let waiting: { resolve: (r: Response) => void; reject: (e: Error) => void }[] = [];
+
+  beforeEach(() => {
+    stub.requests.length = 0;
+    waiting = [];
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string, init: RequestInit) => {
+        const fields = Object.fromEntries(init.body as FormData) as Record<string, string>;
+        const signal = init.signal ?? undefined;
+        stub.requests.push({ url, method: init.method ?? "GET", fields, signal });
+
+        return new Promise<Response>((resolve, reject) => {
+          const entry = { resolve, reject };
+          waiting.push(entry);
+          signal?.addEventListener("abort", () => {
+            waiting = waiting.filter((w) => w !== entry);
+            reject(new DOMException("", "AbortError"));
+          });
+        });
+      }),
+    );
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  stub.respond = async (body, status = 200) => {
+    const next = waiting.shift();
+    if (!next) throw new Error("No request is waiting for a response");
+
+    if (body === "network") next.reject(new TypeError("Failed to fetch"));
+    else next.resolve(new Response(JSON.stringify(body), { status }));
+
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  };
+
+  return stub;
 }

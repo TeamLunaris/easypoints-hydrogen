@@ -1,11 +1,13 @@
 import { withStorefrontRateLimit } from "@shopify/hydrogen";
 import { ShopPayButton } from "@shopify/hydrogen/react";
+import { useCartPoints, useCartRedemption } from "@teamlunaris/easypoints-hydrogen/client";
 import { useEffect } from "react";
 
 import { publishCartViewed } from "~/components/AnalyticsTrackers";
 import { CartLineItem } from "~/components/CartDrawer";
-import { useCart } from "~/lib/cart";
+import { useCart, useCartActions } from "~/lib/cart";
 import { cartHandlers } from "~/lib/cart-handlers";
+import { easyPointsContext } from "~/lib/easy-points";
 import { formatPrice } from "~/lib/money";
 import { storefrontClientContext } from "~/lib/storefront";
 import { formatPageTitle, getShopNameFromRootMatch } from "~/lib/storefront-shop";
@@ -15,15 +17,68 @@ import type { Route } from "./+types/cart";
 // Renders the cart without JavaScript. The root CartProvider seeds from this data.
 export const loader = withStorefrontRateLimit(async ({ context, request }: Route.LoaderArgs) => {
   const storefrontClient = context.get(storefrontClientContext);
-  const { data } = await cartHandlers.get({ storefrontClient, request });
-  return { cartData: data };
+  const [{ data }, customerLoyalty] = await Promise.all([
+    cartHandlers.get({ storefrontClient, request }),
+    context.get(easyPointsContext).getCustomerLoyalty(),
+  ]);
+  return { cartData: data, pointsBalance: customerLoyalty?.balance ?? null };
 });
+
+function CartPoints({ pointsBalance }: { pointsBalance: number | null }) {
+  const cart = useCart((state) => state.data);
+  const isPending = useCart((state) => state.pending.lines.size > 0);
+  const { refresh } = useCartActions();
+  const { totalPoints } = useCartPoints(cart, { isPending });
+  const { input, form, result } = useCartRedemption({
+    pointsBalance,
+    isPending,
+    onCartChange: refresh,
+  });
+
+  return (
+    <div className="border-border mt-4 grid gap-2 border-t pt-4 text-sm" data-cart-points>
+      <p>Earn {totalPoints} points with this order</p>
+      {pointsBalance === null ? null : (
+        <form
+          className="flex items-center gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            form.submit();
+          }}
+        >
+          <label className="grow">
+            Redeem (balance {pointsBalance})
+            <input
+              name="points"
+              inputMode="numeric"
+              className="border-border mt-1 block w-full rounded border px-2 py-1"
+              value={input.value}
+              onChange={(event) => input.setValue(event.target.value)}
+            />
+          </label>
+          <button type="submit" disabled={!form.isValid || form.isSubmitting}>
+            Redeem
+          </button>
+        </form>
+      )}
+      {result.redeemedPoints ? (
+        <p>
+          Redeemed {result.redeemedPoints} points{" "}
+          <button type="button" onClick={form.undo}>
+            Undo
+          </button>
+        </p>
+      ) : null}
+      {result.error ? <p role="alert">{result.error.message}</p> : null}
+    </div>
+  );
+}
 
 export function meta({ matches }: Route.MetaArgs) {
   return [{ title: formatPageTitle("Cart", getShopNameFromRootMatch(matches[0])) }];
 }
 
-export default function CartRoute() {
+export default function CartRoute({ loaderData }: Route.ComponentProps) {
   const cart = useCart((state) => state.data);
   const loading = useCart((state) => state.loading);
   const lines = cart.lines.nodes;
@@ -67,6 +122,7 @@ export default function CartRoute() {
             <p className="text-on-surface-secondary mt-3 text-xs">
               Taxes and shipping calculated at checkout
             </p>
+            <CartPoints pointsBalance={loaderData.pointsBalance} />
             {cart.checkoutUrl ? (
               <div className="mt-4 grid gap-3">
                 <ShopPayButton width="100%" borderRadius="8px" />

@@ -24,29 +24,3 @@ export class EasyPointsClientError extends Error {
     this.response = response;
   }
 }
-
-/**
- * Thrown when the loyalty client is used before `init()` has supplied the Hydrogen context.
- */
-export class ContextError extends Error {
-  constructor(message?: string | null) {
-    super(`[easyPoints] ${message ?? ContextError.getDefaultErrorMessage()}`);
-  }
-
-  private static getDefaultErrorMessage() {
-    return "Context is not initialized";
-  }
-}
-
-/**
- * Thrown when a points action requires an authenticated customer but none is available.
- */
-export class CustomerNotAuthenticatedError extends Error {
-  constructor(message?: string | null) {
-    super(`[easyPoints] ${message ?? CustomerNotAuthenticatedError.getDefaultErrorMessage()}`);
-  }
-
-  private static getDefaultErrorMessage() {
-    return "Customer is not authenticated";
-  }
-}
