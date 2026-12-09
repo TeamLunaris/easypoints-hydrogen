@@ -1,9 +1,10 @@
+import { gql } from "@shopify/hydrogen";
 import * as v from "valibot";
 
 import { CollectionBonusPointsSchema } from "../shared/loyalty-schema";
 import * as Points from "../shared/points";
 
-import { PRODUCT_LOYALTY_QUERY } from "./graphql";
+import { COLLECTION_LOYALTY_METAFIELD_FRAGMENT } from "./graphql";
 import * as Customer from "./loyalty-customer";
 import { fetchShopLoyalty } from "./shop";
 import { queryStorefront } from "./storefront";
@@ -92,22 +93,45 @@ function toMinorUnits({ amount, currencyCode }: { amount: string; currencyCode: 
   return Math.round(value * 10 ** fractionDigits);
 }
 
-/** Collection node as returned by the {@link PRODUCT_LOYALTY_QUERY}. */
-interface CollectionNode {
-  id: string;
-  bonusPoints: { value: string } | null;
-}
+// Stays unexported: declaration files cannot name the type of a Storefront `gql` document built
+// from fragments, because it refers to gql.tada, which Hydrogen does not re-export.
+const COLLECTIONS_LOYALTY_FRAGMENT = gql(
+  `
+  fragment CollectionsLoyalty on Product {
+    collections(first: $firstCollections) {
+      nodes {
+        id
+        ...CollectionLoyaltyMetafield
+      }
+    }
+  }
+`,
+  [COLLECTION_LOYALTY_METAFIELD_FRAGMENT],
+);
 
-/** Shape of the `ProductLoyalty` query result (no codegen, so typed explicitly). */
-interface ProductLoyaltyQueryData {
-  product: {
-    id: string;
-    selectedOrFirstAvailableVariant: {
-      price: { amount: string; currencyCode: string };
-    } | null;
-    collections: { nodes: CollectionNode[] };
-  } | null;
-}
+const PRODUCT_LOYALTY_QUERY = gql(
+  `
+  query ProductLoyalty(
+    $handle: String!
+    $selectedOptions: [SelectedOptionInput!]!,
+    # The Storefront API client overwrites a variable named $country with the request's country.
+    $shopCountry: CountryCode = US,
+    $firstCollections: Int = 10
+  ) @inContext(country: $shopCountry) {
+    product(handle: $handle) {
+      id
+      selectedOrFirstAvailableVariant(selectedOptions: $selectedOptions) {
+        price {
+          amount
+          currencyCode
+        }
+      }
+      ...CollectionsLoyalty
+    }
+  }
+`,
+  [COLLECTIONS_LOYALTY_FRAGMENT],
+);
 
 /** Options for {@link fetchProductLoyalty}; `shopCountry`/`firstCollections` mirror the query defaults. */
 interface FetchProductLoyaltyOptions {
@@ -136,11 +160,10 @@ export async function fetchProductLoyalty(
     firstCollections = 10,
   }: FetchProductLoyaltyOptions,
 ): Promise<{ price: number | null; collections: CollectionBonusPoints[] } | null> {
-  const data = await queryStorefront<ProductLoyaltyQueryData>(
-    context.storefrontClient,
-    PRODUCT_LOYALTY_QUERY,
-    { variables: { handle, selectedOptions, shopCountry, firstCollections }, cache: context.cache },
-  );
+  const data = await queryStorefront(context.storefrontClient, PRODUCT_LOYALTY_QUERY, {
+    variables: { handle, selectedOptions, shopCountry, firstCollections },
+    cache: context.cache,
+  });
   const product = data?.product;
   if (!product) return null;
 

@@ -4,7 +4,7 @@
 import { cartQueries } from "@shopify/hydrogen";
 import { vi } from "vite-plus/test";
 
-import { PRODUCT_LOYALTY_QUERY, SHOP_LOYALTY_QUERY } from "../server/graphql";
+import { SHOP_LOYALTY_QUERY } from "../server/graphql";
 
 import { loyaltyMetafield } from "./fixtures/loyalty";
 
@@ -76,7 +76,7 @@ export function makeStorefrontClient({
       };
     }
 
-    if (query === PRODUCT_LOYALTY_QUERY) {
+    if (query.includes("query ProductLoyalty(")) {
       return {
         data: {
           product: {

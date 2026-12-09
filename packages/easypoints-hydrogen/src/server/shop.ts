@@ -7,13 +7,9 @@ import { queryStorefront } from "./storefront";
 
 import type { Context } from "./context";
 import type { ShopLoyaltyValue } from "../types";
+import type { StorefrontApi } from "@shopify/hydrogen";
 
-/** Shape of the `ShopLoyalty` query result (no codegen, so typed explicitly). */
-interface ShopLoyaltyQueryResponse {
-  shop: {
-    loyalty?: { value: string } | null;
-  };
-}
+type ShopLoyaltyQueryResponse = StorefrontApi.ResultOf<typeof SHOP_LOYALTY_QUERY>;
 
 /**
  * Parses the shop loyalty metafield. The metafield value is always a string from GraphQL.
@@ -54,10 +50,8 @@ export function parseLoyaltyAttributes(
  * @returns The parsed {@link ShopLoyaltyValue}, or `null` when unavailable.
  */
 export async function fetchShopLoyalty(context: Context): Promise<ShopLoyaltyValue | null> {
-  const response = await queryStorefront<ShopLoyaltyQueryResponse>(
-    context.storefrontClient,
-    SHOP_LOYALTY_QUERY,
-    { cache: context.cache },
-  );
+  const response = await queryStorefront(context.storefrontClient, SHOP_LOYALTY_QUERY, {
+    cache: context.cache,
+  });
   return parseLoyaltyAttributes(response);
 }

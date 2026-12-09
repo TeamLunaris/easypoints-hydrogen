@@ -22,12 +22,9 @@ export type { CartLine, CartPointsHandler, CartPointsOptions } from "./server/ro
 
 export { EasyPointsClientError } from "./server/errors";
 
-// Merchants embed the fragments in their own codegen.
 export {
   COLLECTION_LOYALTY_METAFIELD_FRAGMENT,
-  COLLECTIONS_LOYALTY_FRAGMENT,
   CUSTOMER_LOYALTY_METAFIELD_FRAGMENT,
   CUSTOMER_LOYALTY_QUERY,
-  PRODUCT_LOYALTY_QUERY,
   SHOP_LOYALTY_QUERY,
 } from "./server/graphql";

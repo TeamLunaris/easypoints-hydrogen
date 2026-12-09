@@ -1,4 +1,4 @@
-import { createShopifyRouteHandler, getCart, getCartId } from "@shopify/hydrogen";
+import { createShopifyRouteHandler, getCart, getCartId, gql } from "@shopify/hydrogen";
 
 import { CART_POINTS_ACTIONS as ACTIONS, CART_POINTS_ROUTE_PATH } from "../../shared/cartPoints";
 import * as Coupon from "../../shared/coupon";
@@ -54,23 +54,21 @@ export type CartPointsHandler = ShopifyRouteHandler<
   ShopifyRouteHandlerContext
 >;
 
-const CART_DISCOUNT_CODES_UPDATE_MUTATION = `#graphql
+const CART_DISCOUNT_CODES_UPDATE_MUTATION = gql(`
   mutation EasyPointsCartDiscountCodesUpdate($cartId: ID!, $discountCodes: [String!]!) {
     cartDiscountCodesUpdate(cartId: $cartId, discountCodes: $discountCodes) {
       userErrors { message }
     }
   }
-`;
+`);
 
-const CART_ATTRIBUTES_UPDATE_MUTATION = `#graphql
+const CART_ATTRIBUTES_UPDATE_MUTATION = gql(`
   mutation EasyPointsCartAttributesUpdate($cartId: ID!, $attributes: [AttributeInput!]!) {
     cartAttributesUpdate(cartId: $cartId, attributes: $attributes) {
       userErrors { message }
     }
   }
-`;
-
-type CartMutationData = Record<string, { userErrors: { message: string }[] } | null>;
+`);
 
 const json = (data: unknown): ShopifyRouteHandlerResult => ({ type: "json", data });
 
@@ -98,28 +96,32 @@ export function createCartPointsHandler(
 ): CartPointsHandler {
   const eligibleLines = (cart: PointsCart | null) => (cart?.lines.nodes ?? []).filter(lineFilter);
 
-  async function mutateCart(mutation: string, variables: Record<string, unknown>) {
-    const data = await queryStorefront<CartMutationData>(context.storefrontClient, mutation, {
-      variables,
-    });
-    const payload = data ? Object.values(data)[0] : null;
+  function cartUpdateSucceeded(payload: { userErrors: { message: string }[] } | null | undefined) {
     const succeeded = !!payload && payload.userErrors.length === 0;
-    if (!succeeded) console.error("[easyPoints] cart update failed:", payload?.userErrors ?? data);
+    if (!succeeded) console.error("[easyPoints] cart update failed:", payload?.userErrors ?? null);
     return succeeded;
   }
 
-  function writeLoyaltyCode(cart: PointsCart, loyaltyCode: string) {
+  async function writeLoyaltyCode(cart: PointsCart, loyaltyCode: string) {
     // `cartAttributesUpdate` replaces the whole attribute list, so the other attributes are sent back.
     const attributes = cart.attributes
       .filter((a) => a.key !== Redemption.CODE_ATTRIBUTE)
       .map(({ key, value }) => ({ key, value: value ?? "" }))
       .concat({ key: Redemption.CODE_ATTRIBUTE, value: loyaltyCode });
 
-    return mutateCart(CART_ATTRIBUTES_UPDATE_MUTATION, { cartId: cart.id, attributes });
+    const data = await queryStorefront(context.storefrontClient, CART_ATTRIBUTES_UPDATE_MUTATION, {
+      variables: { cartId: cart.id, attributes },
+    });
+    return cartUpdateSucceeded(data?.cartAttributesUpdate);
   }
 
-  function writeDiscountCodes(cart: PointsCart, discountCodes: string[]) {
-    return mutateCart(CART_DISCOUNT_CODES_UPDATE_MUTATION, { cartId: cart.id, discountCodes });
+  async function writeDiscountCodes(cart: PointsCart, discountCodes: string[]) {
+    const data = await queryStorefront(
+      context.storefrontClient,
+      CART_DISCOUNT_CODES_UPDATE_MUTATION,
+      { variables: { cartId: cart.id, discountCodes } },
+    );
+    return cartUpdateSucceeded(data?.cartDiscountCodesUpdate);
   }
 
   async function calculatePoints(cart: PointsCart | null): Promise<CalculatePointsResponse> {

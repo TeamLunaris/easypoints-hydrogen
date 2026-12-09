@@ -1,34 +1,37 @@
-import type { CachingStrategy, StorefrontClient } from "@shopify/hydrogen";
+import type {
+  CachingStrategy,
+  StorefrontApi,
+  StorefrontClient,
+  StorefrontGraphqlResult,
+} from "@shopify/hydrogen";
 
 /** Options for {@link queryStorefront}. */
-export interface StorefrontQueryOptions {
-  variables?: Record<string, unknown>;
+export interface StorefrontQueryOptions<Variables> {
+  variables?: Variables;
   /** Throws inside the client when the Storefront API client was created without a cache. */
   cache?: CachingStrategy;
 }
 
-// The package's documents are plain strings with no inferred types, so it calls `graphql()` untyped.
-type UntypedGraphql = (
-  query: string,
-  options: StorefrontQueryOptions,
-) => Promise<{ data?: unknown; errors?: unknown[] }>;
+type Graphql<Doc extends StorefrontApi.DocumentNode> = (
+  query: Doc,
+  options: StorefrontQueryOptions<StorefrontApi.VariablesOf<Doc>>,
+) => Promise<StorefrontGraphqlResult<Doc>>;
 
 /**
- * Runs a Storefront API document.
+ * Runs a Storefront API `gql` document.
  *
  * @returns The response data, or `null` when the response carries GraphQL errors or no data.
  * @throws The client's errors for failed requests and timeouts.
  */
-export async function queryStorefront<T>(
+export async function queryStorefront<const Doc extends StorefrontApi.DocumentNode>(
   storefrontClient: StorefrontClient,
-  query: string,
-  { variables, cache }: StorefrontQueryOptions = {},
-): Promise<T | null> {
-  const client = storefrontClient as unknown as { graphql: UntypedGraphql };
-  const { data, errors } = await client.graphql(
-    query,
-    cache ? { variables, cache } : { variables },
-  );
+  query: Doc,
+  { variables, cache }: StorefrontQueryOptions<StorefrontApi.VariablesOf<Doc>> = {},
+): Promise<StorefrontApi.ResultOf<Doc> | null> {
+  // The client's option types do not resolve for a generic `Doc`, and accept `cache` only when the
+  // client's `Extra` type declares it.
+  const graphql = storefrontClient.graphql as unknown as Graphql<Doc>;
+  const { data, errors } = await graphql(query, cache ? { variables, cache } : { variables });
 
-  return errors?.length || !data ? null : (data as T);
+  return errors?.length || !data ? null : data;
 }

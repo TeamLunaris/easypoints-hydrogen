@@ -1,5 +1,3 @@
-import { gql } from "@shopify/hydrogen/customer-account";
-
 import { parseCustomerLoyalty } from "../shared/customer-loyalty";
 
 import { CUSTOMER_LOYALTY_QUERY } from "./graphql";
@@ -22,17 +20,6 @@ export interface CustomerAccountOptions {
   requestContext: ShopifyRequestContext;
 }
 
-/** Shape of the `CustomerLoyalty` query result (no codegen, so typed explicitly). */
-interface CustomerLoyaltyQueryData {
-  customer: {
-    id: string;
-    loyalty: { value: string | null; type?: string | null } | null;
-  } | null;
-}
-
-// The Customer Account client rejects documents that its own `gql` did not build.
-const CUSTOMER_LOYALTY_DOCUMENT = gql(CUSTOMER_LOYALTY_QUERY);
-
 /**
  * The outcome of a customer loyalty query: no logged-in customer, a failed query, or the customer
  * with their loyalty metafield (`null` when it is absent or invalid).
@@ -52,13 +39,11 @@ async function queryLoyalty({
     const accessToken = await session.getAccessToken(sessionManager, requestContext);
     if (!accessToken) return { status: "guest" };
 
-    const result = await client.graphql(CUSTOMER_LOYALTY_DOCUMENT, { accessToken });
-    if (result.errors?.length) {
-      console.error("Error fetching customer loyalty:", result.errors);
+    const { data, errors } = await client.graphql(CUSTOMER_LOYALTY_QUERY, { accessToken });
+    if (errors?.length) {
+      console.error("Error fetching customer loyalty:", errors);
       return { status: "unavailable" };
     }
-
-    const data = result.data as CustomerLoyaltyQueryData | null;
     if (!data?.customer) return { status: "guest" };
 
     return { status: "customer", loyalty: parseCustomerLoyalty(data.customer) };
