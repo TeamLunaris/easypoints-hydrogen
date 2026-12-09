@@ -16,7 +16,8 @@ export const SHOP_LOYALTY_QUERY = gql(`
 
 /**
  * Customer Account API fragment for the loyalty metafield on the customer. Pass it in the fragment
- * array of the Customer Account `gql`.
+ * array of the Customer Account `gql`. `hydrogen gql check` reports it as an unknown fragment: a
+ * project that runs the check copies the fragment text into its own `gql` call.
  */
 export const CUSTOMER_LOYALTY_METAFIELD_FRAGMENT = customerAccountGql(`
   fragment CustomerLoyaltyMetafield on Customer {
@@ -44,7 +45,8 @@ export const CUSTOMER_LOYALTY_QUERY = customerAccountGql(
 
 /**
  * Storefront API fragment for the bonus points metafield on a collection. Pass it in the fragment
- * array of the Storefront `gql`.
+ * array of the Storefront `gql`. `hydrogen gql check` reports it as an unknown fragment: a project
+ * that runs the check copies the fragment text into its own `gql` call.
  */
 export const COLLECTION_LOYALTY_METAFIELD_FRAGMENT = gql(`
   fragment CollectionLoyaltyMetafield on Collection {
