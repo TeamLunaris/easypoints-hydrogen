@@ -66,9 +66,10 @@ Set in the Hydrogen environment (`context.env`):
    Hand `easyPoints` to loaders through the framework's request context. Without
    `customerAccount`, every visitor gets guest points.
 
-2. **Add the customer loyalty fragment to a customer query**: pass
-   `CUSTOMER_LOYALTY_METAFIELD_FRAGMENT`, a Customer Account `gql` document, in the fragment array
-   of the merchant's Customer Account `gql` call, which infers `customer.loyalty`. Hand the customer node to
+2. **Add the customer loyalty fragment to a customer query**: copy the fragment text of
+   `CUSTOMER_LOYALTY_METAFIELD_FRAGMENT` into the merchant's own Customer Account `gql` call.
+   `hydrogen gql check` reads fragments only from `gql` calls in the project's source, so it
+   reports `Unknown fragment` for the imported document. Hand the customer node to
    `parseCustomerLoyalty` to validate + camelCase the raw metafield JSON before passing it to
    components (it returns `null` for a signed-out customer or an unset metafield, so no guard needed):
 

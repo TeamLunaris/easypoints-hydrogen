@@ -28,8 +28,8 @@ Hydrogen 2026.10 only. Hydrogen 2026.4 and earlier stay on 0.1.x.
 - The GraphQL constants are `gql` documents, not `#graphql` strings:
   `CUSTOMER_LOYALTY_METAFIELD_FRAGMENT` and `CUSTOMER_LOYALTY_QUERY` from the Customer Account
   `gql`, `SHOP_LOYALTY_QUERY` and `COLLECTION_LOYALTY_METAFIELD_FRAGMENT` from the Storefront
-  `gql`. Pass a fragment in the fragment array of the matching `gql` call in place of copying it
-  into a file that codegen scans.
+  `gql`. A project that runs `hydrogen gql check` still copies a fragment into its own `gql` call,
+  because the check reads fragments only from the project's source.
 - `useCartPoints` and `useCartRedemption` post with `fetch`. `isPending` replaces `isOptimistic`.
 - A redemption keeps the cart's other attributes.
 - A failed cart write answers `cart_update_failed`: in the body of a redemption, and as a `502`

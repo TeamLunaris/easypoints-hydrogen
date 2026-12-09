@@ -80,12 +80,19 @@ customer whose token expired gets guest points until the customer-account handle
 #### Or read the metafield in your own customer query
 
 If a page already runs a Customer Account query, add the loyalty fields to it instead of a second
-round-trip. `CUSTOMER_LOYALTY_METAFIELD_FRAGMENT` (from `/server`) is a Customer Account `gql`
-document: pass it in the fragment array, and `gql` infers `customer.loyalty`:
+round-trip. Copy the fragment into your own Customer Account `gql` call:
 
 ```ts
 import {gql} from '@shopify/hydrogen/customer-account';
-import {CUSTOMER_LOYALTY_METAFIELD_FRAGMENT} from '@teamlunaris/easypoints-hydrogen/server';
+
+const CUSTOMER_LOYALTY_METAFIELD_FRAGMENT = gql(`
+  fragment CustomerLoyaltyMetafield on Customer {
+    loyalty: metafield(namespace: "loyalty", key: "easy_points_attributes") {
+      value
+      type
+    }
+  }
+`);
 
 const CUSTOMER_QUERY = gql(
   `
@@ -99,6 +106,11 @@ const CUSTOMER_QUERY = gql(
   [CUSTOMER_LOYALTY_METAFIELD_FRAGMENT],
 );
 ```
+
+`hydrogen gql check` reads each fragment from a `gql` call in your source, so it reports
+`Unknown fragment` for a fragment imported from a package. The library exports the same document
+as `CUSTOMER_LOYALTY_METAFIELD_FRAGMENT` (from `/server`); a project that does not run
+`hydrogen gql check` can pass it in the fragment array directly.
 
 `parseCustomerLoyalty` turns the result into a usable object — `JSON.parse` → camelCase → schema
 validation → the customer's `id` — and returns `null` on any failure:
